@@ -1,0 +1,32 @@
+export const theme = {
+  colors: {
+    // Premium light theme: white surfaces, slate text, blue as accent only.
+    primary: '#2563EB',
+    primaryDark: '#1D4ED8',
+    primarySoft: '#EFF6FF',
+    primaryText: '#FFFFFF',
+    background: '#F8FAFC',
+    surface: '#FFFFFF',
+    text: '#0F172A',
+    textMuted: '#64748B',
+    placeholder: '#A8B6CC',
+    border: '#E2E8F0',
+    error: '#DC2626',
+    errorBackground: '#FEF2F2',
+    success: '#16A34A',
+    successSoft: '#F0FDF4',
+    warning: '#D97706',
+    warningSoft: '#FFFBEB',
+    tabInactive: '#94A3B8',
+  },
+  spacing: { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 },
+  radius: 16,
+  fontSize: { sm: 14, md: 16, lg: 18, xl: 22, xxl: 28 },
+  shadow: {
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
+  },
+};

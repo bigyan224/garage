@@ -1,0 +1,602 @@
+// Offline-first local store: the phone database the UI reads, plus a
+// pending-operations queue synced to the server when connectivity returns.
+// Creates carry client-generated ids + idempotency keys (clientId) so a
+// retry after a lost response never duplicates a record.
+import { useEffect, useState } from 'react';
+import { AppState } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import NetInfo from '@react-native-community/netinfo';
+import * as api from '../api/client';
+import { normalizePlate } from '../utils/normalizePlate';
+import { normalizeNepalPhone } from '../utils/phone';
+import { isTmpId } from './selectors';
+
+const KEY = 'garage.local.v1';
+
+const emptyState = () => ({
+  customers: [],
+  vehicles: [],
+  services: [],
+  sales: [],
+  expenses: [],
+  pendingOps: [],
+  lastSyncedAt: null,
+  lastSyncError: null,
+});
+
+let state = emptyState();
+let loaded = false;
+let syncPromise = null;
+const listeners = new Set();
+
+function genId(prefix) {
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function notify() {
+  listeners.forEach((fn) => fn(state));
+}
+
+async function persist() {
+  try {
+    await AsyncStorage.setItem(KEY, JSON.stringify(state));
+  } catch {
+    // storage full/corrupt: keep in-memory state, sync will surface errors
+  }
+  notify();
+}
+
+export function getLocalState() {
+  return state;
+}
+
+export function isStoreLoaded() {
+  return loaded;
+}
+
+function resolveVehicleId(idOrClientId) {
+  const v = state.vehicles.find((x) => x._id === idOrClientId || x.clientId === idOrClientId);
+  return v ? v._id : idOrClientId;
+}
+
+function resolveService(recordId) {
+  return state.services.find((s) => s._id === recordId || s.clientId === recordId);
+}
+
+export function subscribeLocal(fn) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+export function useLocalState() {
+  const [, setTick] = useState(0);
+  useEffect(() => subscribeLocal(() => setTick((t) => t + 1)), []);
+  return state;
+}
+
+let initializing = false;
+
+export async function initLocalStore() {
+  if (loaded || initializing) return state;
+  initializing = true;
+  try {
+    const raw = await AsyncStorage.getItem(KEY);
+    if (raw) state = { ...emptyState(), ...JSON.parse(raw) };
+  } catch {
+    state = emptyState();
+  }
+  loaded = true;
+  notify();
+  NetInfo.addEventListener((s) => {
+    if (s.isConnected) syncNow().catch(() => {});
+  });
+  AppState.addEventListener('change', (st) => {
+    if (st === 'active') syncNow().catch(() => {});
+  });
+  syncNow().catch(() => {});
+  return state;
+}
+
+function kickSync() {
+  syncNow().catch(() => {});
+}
+
+function serviceTotalOf(s) {
+  const parts = (s.partsUsed || []).reduce(
+    (sum, p) => sum + (Number(p.quantity) || 0) * (Number(p.unitPrice) || 0),
+    0
+  );
+  return Math.round((parts + (Number(s.labourCharge) || 0)) * 100) / 100;
+}
+
+function saleTotalOf(s) {
+  return Math.round((Number(s.quantity) || 0) * (Number(s.unitPrice) || 0) * 100) / 100;
+}
+
+// ---------- mutations (instant locally, queued for sync) ----------
+
+export async function createVehicleRegistration(payload) {
+  const clientId = genId('cli');
+  let customerId = payload.customerId || null;
+  let customerInput = payload.customer || null;
+
+  if (!customerId && customerInput) {
+    customerId = genId('tmp_cust');
+    state.customers.push({
+      _id: customerId,
+      name: customerInput.name,
+      phone: normalizeNepalPhone(customerInput.phone) || customerInput.phone,
+      address: customerInput.address || '',
+      notes: customerInput.notes || '',
+    });
+    customerInput = {
+      name: customerInput.name,
+      phone: customerInput.phone,
+      address: customerInput.address || '',
+      notes: customerInput.notes || '',
+    };
+  }
+
+  const vehicle = {
+    _id: genId('tmp_veh'),
+    clientId,
+    registrationNumber: String(payload.registrationNumber || '').trim(),
+    normalizedRegistration: normalizePlate(payload.registrationNumber),
+    type: payload.type,
+    make: payload.make || '',
+    model: payload.model || '',
+    color: payload.color || '',
+    ...(payload.year ? { year: payload.year } : {}),
+    customer: customerId,
+    createdAt: new Date().toISOString(),
+  };
+  state.vehicles.push(vehicle);
+  state.pendingOps.push({
+    opId: genId('op'),
+    type: 'createVehicle',
+    clientId,
+    tmpVehicleId: vehicle._id,
+    tmpCustomerId: customerInput ? customerId : null,
+    payload: {
+      clientId,
+      registrationNumber: vehicle.registrationNumber,
+      type: vehicle.type,
+      make: vehicle.make,
+      model: vehicle.model,
+      color: vehicle.color,
+      year: payload.year,
+      ...(customerId && !customerInput ? { customerId } : {}),
+      ...(customerInput ? { customer: customerInput } : {}),
+    },
+  });
+  await persist();
+  kickSync();
+  return vehicle;
+}
+
+export async function createService(vehicleIdParam, payload) {
+  const vehicleId = resolveVehicleId(vehicleIdParam);
+  const clientId = genId('cli');
+  const entity = {
+    _id: genId('tmp_svc'),
+    clientId,
+    vehicle: vehicleId,
+    serviceDate: payload.serviceDate,
+    odometerKm: payload.odometerKm,
+    customerComplaint: '',
+    workPerformed: '',
+    partsUsed: payload.partsUsed || [],
+    labourCharge: Number(payload.labourCharge) || 0,
+    status: payload.status || 'in-progress',
+    amountPaid: Number(payload.amountPaid) || 0,
+    lastPaymentDate: Number(payload.amountPaid) > 0 ? new Date().toISOString() : null,
+    notes: '',
+    createdAt: new Date().toISOString(),
+  };
+  entity.totalCost = serviceTotalOf(entity);
+  state.services.push(entity);
+  state.pendingOps.push({
+    opId: genId('op'),
+    type: 'createService',
+    clientId,
+    tmpId: entity._id,
+    vehicleId,
+    payload: { ...payload, clientId },
+  });
+  await persist();
+  kickSync();
+  return entity;
+}
+
+export async function updateService(vehicleIdParam, recordIdParam, payload) {
+  const vehicleId = resolveVehicleId(vehicleIdParam);
+  const entity = resolveService(recordIdParam);
+  if (!entity) throw new Error('Service record not found locally');
+  const recordId = entity._id;
+  Object.assign(entity, payload);
+  entity.totalCost = serviceTotalOf(entity);
+  if (payload.amountPaid !== undefined && Number(payload.amountPaid) > 0) {
+    entity.lastPaymentDate = new Date().toISOString();
+  }
+
+  if (isTmpId(entity._id)) {
+    const op = state.pendingOps.find((o) => o.type === 'createService' && o.clientId === entity.clientId);
+    if (op) Object.assign(op.payload, payload);
+  } else {
+    const existing = state.pendingOps.find(
+      (o) => o.type === 'updateService' && o.recordId === recordId
+    );
+    if (existing) Object.assign(existing.payload, payload);
+    else {
+      state.pendingOps.push({ opId: genId('op'), type: 'updateService', vehicleId, recordId, payload });
+    }
+  }
+  await persist();
+  kickSync();
+  return entity;
+}
+
+export async function deleteService(vehicleIdParam, recordIdParam) {
+  const vehicleId = resolveVehicleId(vehicleIdParam);
+  const entity = resolveService(recordIdParam);
+  if (!entity) return;
+  const recordId = entity._id;
+  const idx = state.services.indexOf(entity);
+  const [removed] = state.services.splice(idx, 1);
+  if (isTmpId(entity._id)) {
+    state.pendingOps = state.pendingOps.filter(
+      (o) => !(o.type === 'createService' && o.clientId === removed.clientId)
+    );
+  } else {
+    state.pendingOps.push({ opId: genId('op'), type: 'deleteService', vehicleId, recordId });
+  }
+  await persist();
+  kickSync();
+}
+
+export async function createSale(payload) {
+  const clientId = genId('cli');
+  const entity = {
+    _id: genId('tmp_sale'),
+    clientId,
+    itemName: payload.itemName,
+    quantity: Number(payload.quantity) || 1,
+    unitPrice: Number(payload.unitPrice) || 0,
+    customerName: payload.customerName || '',
+    customerPhone: payload.customerPhone || '',
+    date: payload.date || new Date().toISOString(),
+    notes: payload.notes || '',
+  };
+  entity.totalCost = saleTotalOf(entity);
+  entity.amountPaid =
+    payload.amountPaid === undefined || payload.amountPaid === null
+      ? entity.totalCost
+      : Number(payload.amountPaid);
+  entity.lastPaymentDate = entity.amountPaid > 0 ? new Date().toISOString() : null;
+  state.sales.push(entity);
+  state.pendingOps.push({
+    opId: genId('op'),
+    type: 'createSale',
+    clientId,
+    tmpId: entity._id,
+    payload: { ...payload, clientId },
+  });
+  await persist();
+  kickSync();
+  return entity;
+}
+
+export async function updateSalePayment(saleId, amountPaid) {
+  const entity = state.sales.find((s) => s._id === saleId);
+  if (!entity) throw new Error('Sale not found locally');
+  entity.amountPaid = Number(amountPaid);
+  entity.lastPaymentDate = new Date().toISOString();
+  if (isTmpId(entity._id)) {
+    const op = state.pendingOps.find((o) => o.type === 'createSale' && o.clientId === entity.clientId);
+    if (op) op.payload.amountPaid = Number(amountPaid);
+  } else {
+    const existing = state.pendingOps.find((o) => o.type === 'updateSale' && o.saleId === saleId);
+    if (existing) existing.payload.amountPaid = Number(amountPaid);
+    else {
+      state.pendingOps.push({
+        opId: genId('op'),
+        type: 'updateSale',
+        saleId,
+        payload: { amountPaid: Number(amountPaid) },
+      });
+    }
+  }
+  await persist();
+  kickSync();
+  return entity;
+}
+
+export async function createExpense(payload) {
+  const clientId = genId('cli');
+  const entity = {
+    _id: genId('tmp_exp'),
+    clientId,
+    title: payload.title,
+    category: payload.category || 'Other',
+    amount: Number(payload.amount) || 0,
+    date: payload.date || new Date().toISOString(),
+    notes: payload.notes || '',
+  };
+  state.expenses.push(entity);
+  state.pendingOps.push({
+    opId: genId('op'),
+    type: 'createExpense',
+    clientId,
+    tmpId: entity._id,
+    payload: { ...payload, clientId },
+  });
+  await persist();
+  kickSync();
+  return entity;
+}
+
+// ---------- sync engine ----------
+
+function replaceInArray(arr, pred, merge) {
+  const i = arr.findIndex(pred);
+  if (i >= 0) arr[i] = { ...arr[i], ...merge(arr[i]) };
+  return i >= 0;
+}
+
+function applyVehicleMapping(op, serverVehicle) {
+  const realId = serverVehicle._id;
+  const realCustomerId =
+    serverVehicle.customer && typeof serverVehicle.customer === 'object'
+      ? serverVehicle.customer._id
+      : serverVehicle.customer;
+
+  replaceInArray(state.vehicles, (v) => v._id === op.tmpVehicleId, (v) => ({
+    ...serverVehicle,
+    customer: realCustomerId || v.customer,
+  }));
+
+  if (op.tmpCustomerId && realCustomerId) {
+    const existingIdx = state.customers.findIndex((c) => c._id === realCustomerId);
+    const tmpIdx = state.customers.findIndex((c) => c._id === op.tmpCustomerId);
+    const serverCust =
+      serverVehicle.customer && typeof serverVehicle.customer === 'object'
+        ? serverVehicle.customer
+        : null;
+    if (tmpIdx >= 0) {
+      if (existingIdx >= 0) state.customers.splice(tmpIdx, 1);
+      else state.customers[tmpIdx] = { ...state.customers[tmpIdx], ...(serverCust || {}), _id: realCustomerId };
+    }
+  }
+
+  state.services.forEach((s) => {
+    if (s.vehicle === op.tmpVehicleId) s.vehicle = realId;
+  });
+  state.pendingOps.forEach((o) => {
+    if (o.vehicleId === op.tmpVehicleId) o.vehicleId = realId;
+    if (o.payload && o.payload.vehicleId === op.tmpVehicleId) o.payload.vehicleId = realId;
+    if (o.payload && o.payload.customerId === op.tmpCustomerId) o.payload.customerId = realCustomerId;
+  });
+}
+
+async function pushOp(op) {
+  switch (op.type) {
+    case 'createVehicle': {
+      // Dedupe by plate first: another device may have registered it already.
+      const normalized = normalizePlate(op.payload.registrationNumber);
+      try {
+        const found = await api.searchVehicles(op.payload.registrationNumber);
+        const dupe = (found || []).find((v) => v.normalizedRegistration === normalized);
+        if (dupe) {
+          applyVehicleMapping(op, dupe);
+          return;
+        }
+      } catch {
+        // fall through to POST; a network failure there aborts the sync
+      }
+      let created;
+      try {
+        created = await api.registerVehicle(op.payload);
+      } catch (e) {
+        // Lost a race with another device registering the same plate:
+        // treat the existing server vehicle as the mapping target.
+        if (e.status === 409) {
+          const found2 = await api.searchVehicles(op.payload.registrationNumber);
+          const dupe2 = (found2 || []).find((v) => v.normalizedRegistration === normalized);
+          if (dupe2) {
+            applyVehicleMapping(op, dupe2);
+            return;
+          }
+        }
+        throw e;
+      }
+      applyVehicleMapping(op, created);
+      return;
+    }
+    case 'createService': {
+      const created = await api.createServiceRecord(op.vehicleId, op.payload);
+      replaceInArray(state.services, (s) => s._id === op.tmpId, () => ({
+        ...created,
+        vehicle: op.vehicleId,
+      }));
+      return;
+    }
+    case 'createSale': {
+      const created = await api.createSale(op.payload);
+      replaceInArray(state.sales, (s) => s._id === op.tmpId, () => ({ ...created }));
+      return;
+    }
+    case 'createExpense': {
+      const created = await api.createExpense(op.payload);
+      replaceInArray(state.expenses, (e) => e._id === op.tmpId, () => ({ ...created }));
+      return;
+    }
+    case 'updateService': {
+      const updated = await api.updateServiceRecord(op.vehicleId, op.recordId, op.payload);
+      replaceInArray(state.services, (s) => s._id === op.recordId, () => ({
+        ...updated,
+        vehicle: op.vehicleId,
+      }));
+      return;
+    }
+    case 'deleteService': {
+      await api.deleteServiceRecord(op.vehicleId, op.recordId);
+      return;
+    }
+    case 'updateSale': {
+      const updated = await api.updateSale(op.saleId, op.payload);
+      replaceInArray(state.sales, (s) => s._id === op.saleId, () => ({ ...updated }));
+      return;
+    }
+    default:
+      return;
+  }
+}
+
+function mergePull(all) {
+  const updateSvcIds = new Set(
+    state.pendingOps.filter((o) => o.type === 'updateService').map((o) => o.recordId)
+  );
+  const deleteSvcIds = new Set(
+    state.pendingOps.filter((o) => o.type === 'deleteService').map((o) => o.recordId)
+  );
+  const updateSaleIds = new Set(
+    state.pendingOps.filter((o) => o.type === 'updateSale').map((o) => o.saleId)
+  );
+
+  const localById = (arr) => new Map(arr.map((x) => [x._id, x]));
+  const keepTmpAndPending = (serverArr, localArr, pendingKeepIds) => {
+    const serverIds = new Set(serverArr.map((x) => x._id));
+    const locals = localById(localArr);
+    const merged = serverArr.map((x) => (pendingKeepIds.has(x._id) && locals.has(x._id) ? locals.get(x._id) : x));
+    for (const local of localArr) {
+      if (isTmpId(local._id) && !serverIds.has(local._id)) merged.push(local);
+    }
+    return merged;
+  };
+
+  state.customers = keepTmpAndPending(all.customers || [], state.customers, new Set());
+  state.vehicles = keepTmpAndPending(
+    (all.vehicles || []).map((v) => ({
+      ...v,
+      customer: typeof v.customer === 'object' && v.customer !== null ? v.customer._id : v.customer,
+    })),
+    state.vehicles,
+    new Set()
+  );
+  state.services = keepTmpAndPending(all.services || [], state.services, updateSvcIds).filter(
+    (s) => !deleteSvcIds.has(s._id)
+  );
+  state.sales = keepTmpAndPending(all.sales || [], state.sales, updateSaleIds);
+  state.expenses = keepTmpAndPending(all.expenses || [], state.expenses, new Set());
+}
+
+const RETRY_DELAYS_MS = [15000, 30000, 60000, 120000];
+let retryTimer = null;
+let retryAttempt = 0;
+
+function scheduleRetry() {
+  if (retryTimer) return;
+  const delay = RETRY_DELAYS_MS[Math.min(retryAttempt, RETRY_DELAYS_MS.length - 1)];
+  retryAttempt += 1;
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    syncNow().catch(() => {});
+  }, delay);
+}
+
+function clearRetry() {
+  if (retryTimer) {
+    clearTimeout(retryTimer);
+    retryTimer = null;
+  }
+  retryAttempt = 0;
+}
+
+export async function resetQuarantinedOps() {
+  let count = 0;
+  state.pendingOps.forEach((o) => {
+    if (o.quarantined) {
+      o.quarantined = false;
+      o.failCount = 0;
+      count += 1;
+    }
+  });
+  await persist();
+  if (count > 0) kickSync();
+  return count;
+}
+
+export function syncNow() {
+  if (syncPromise) return syncPromise;
+  syncPromise = (async () => {
+    // Offline fast-fail: don't burn request timeouts when there is no network.
+    try {
+      const net = await NetInfo.fetch();
+      if (net.isConnected === false || net.isInternetReachable === false) return;
+    } catch {
+      // NetInfo unavailable: fall through and let the requests decide.
+    }
+    clearRetry();
+
+    let pushed = true;
+    while (true) {
+      const op = state.pendingOps.find((o) => !o.quarantined);
+      if (!op) break;
+      try {
+        await pushOp(op);
+      } catch (e) {
+        const status = e.status || 0;
+        const isClientError = status >= 400 && status < 500;
+
+        // Record already gone on the server: drop the op (and local copy
+        // for updates) instead of retrying forever.
+        if (status === 404 && op.type === 'updateService') {
+          state.services = state.services.filter((s) => s._id !== op.recordId);
+          state.pendingOps = state.pendingOps.filter((o) => o !== op);
+          await persist();
+          continue;
+        }
+        if (status === 404 && (op.type === 'deleteService' || op.type === 'updateSale')) {
+          state.pendingOps = state.pendingOps.filter((o) => o !== op);
+          await persist();
+          continue;
+        }
+
+        op.failCount = (op.failCount || 0) + 1;
+        op.lastError = e.message;
+        state.lastSyncError = e.message;
+
+        // Poison-op quarantine: after 3 client-error failures, skip this op
+        // (visible in Settings with a manual retry) and continue with the
+        // rest of the queue instead of blocking it forever.
+        if (isClientError && op.failCount >= 3) {
+          op.quarantined = true;
+          await persist();
+          continue;
+        }
+
+        await persist();
+        scheduleRetry();
+        pushed = false;
+        break;
+      }
+      state.pendingOps = state.pendingOps.filter((o) => o !== op);
+      await persist();
+    }
+    if (!pushed) return;
+    try {
+      const all = await api.pullSyncAll();
+      mergePull(all);
+      state.lastSyncedAt = new Date().toISOString();
+      state.lastSyncError = null;
+      clearRetry();
+    } catch (e) {
+      state.lastSyncError = e.message;
+      scheduleRetry();
+    }
+    await persist();
+  })().finally(() => {
+    syncPromise = null;
+  });
+  return syncPromise;
+}

@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+
+# Environment / secrets (never commit real credentials)
+.env
+.env.local
+.env*.local
+
+# Build output & caches
+dist/
+web-build/
+.expo/
+coverage/
+*.tsbuildinfo/
+expo-env.d.ts
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+
+# Generated native projects (Expo CNG)
+ios/
+android/

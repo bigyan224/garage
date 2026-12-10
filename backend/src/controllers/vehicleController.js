@@ -1,0 +1,19 @@
+const asyncHandler = require('../utils/asyncHandler');
+const vehicleService = require('../services/vehicleService');
+
+const registerVehicle = asyncHandler(async (req, res) => {
+  const vehicle = await vehicleService.registerVehicle(req.body);
+  res.status(201).json({ success: true, data: { vehicle } });
+});
+
+const searchVehicles = asyncHandler(async (req, res) => {
+  const vehicles = await vehicleService.searchVehicles(req.query.q, req.query.type);
+  res.json({ success: true, data: { vehicles } });
+});
+
+const getVehicleById = asyncHandler(async (req, res) => {
+  const vehicle = await vehicleService.getVehicleById(req.params.id);
+  res.json({ success: true, data: { vehicle } });
+});
+
+module.exports = { registerVehicle, searchVehicles, getVehicleById };
