@@ -11,7 +11,13 @@ const { kathmanduTodayRange } = require('./statsService');
 const DAY_MS = 86400000;
 const NEXT_SERVICE_INTERVAL_DAYS = 90;
 
-async function registerVehicle(data) {
+const { garageFilter } = require('./scope');
+
+async function garageScopeFilter(garageId) {
+  return garageId ? garageFilter({ garageId }) : {};
+}
+
+async function registerVehicle(data, garageId) {
   if (data?.clientId) {
     const existingByClient = await Vehicle.findOne({ clientId: data.clientId }).populate('customer');
     if (existingByClient) return enrichVehicle(existingByClient);
@@ -24,24 +30,29 @@ async function registerVehicle(data) {
     throw new ApiError(400, 'Registration number is not recognizable (check plate letters/numbers)');
   }
 
-  const existing = await Vehicle.findOne({ normalizedRegistration: normalized });
+  const existing = await Vehicle.findOne({
+    normalizedRegistration: normalized,
+    ...(await garageScopeFilter(garageId)),
+  });
   if (existing) {
     throw new ApiError(409, `Vehicle ${existing.registrationNumber} is already registered`);
   }
 
   let customerId;
   if (data.customerId) {
-    const customer = await Customer.findById(data.customerId);
+    const customerFilter = { _id: data.customerId, ...(await garageScopeFilter(garageId)) };
+    const customer = await Customer.findOne(customerFilter);
     if (!customer) throw new ApiError(404, 'Customer not found');
     customerId = customer._id;
   } else if (data.customer) {
-    const { customer } = await findOrCreateByPhone(data.customer);
+    const { customer } = await findOrCreateByPhone(data.customer, garageId);
     customerId = customer._id;
   } else {
     throw new ApiError(400, 'Customer (customerId or customer {name, phone}) is required');
   }
 
   const vehicle = await Vehicle.create({
+    garage: garageId || undefined,
     clientId: data.clientId || undefined,
     registrationNumber: data.registrationNumber,
     type: data.type,
@@ -102,9 +113,9 @@ function safeFormat(date) {
 }
 
 // Flexible search: plate (any formatting/script), customer name, or phone.
-// Optional type filter: 'motorcycle' | 'scooter'.
-async function searchVehicles(q, type) {
-  const filter = typeFilter(type);
+// Optional type filter: 'motorcycle' | 'scooter'. Scoped to one garage.
+async function searchVehicles(q, type, garageId) {
+  const filter = { ...typeFilter(type), ...(await garageScopeFilter(garageId)) };
   const query = typeof q === 'string' ? q.trim() : '';
 
   if (!query) {
@@ -141,11 +152,13 @@ async function searchVehicles(q, type) {
     byPlate.forEach(push);
   }
 
-  // Customer name / phone match
+  // Customer name / phone match (within this garage)
   const phoneDigits = normalizeNepalPhone(query);
   const or = [{ name: new RegExp(escapeRegExp(query), 'i') }];
   if (phoneDigits.length >= 4) or.push({ phone: new RegExp(escapeRegExp(phoneDigits), 'i') });
-  const customers = await Customer.find({ $or: or }).select('_id');
+  const customers = await Customer.find({
+    $and: [await garageScopeFilter(garageId), { $or: or }],
+  }).select('_id');
   if (customers.length) {
     const byCustomer = await Vehicle.find({
       customer: { $in: customers.map((c) => c._id) },
@@ -160,8 +173,9 @@ async function searchVehicles(q, type) {
   return enrichVehicles(results.slice(0, 20));
 }
 
-async function getVehicleById(id) {
-  const vehicle = await Vehicle.findById(id).populate('customer');
+async function getVehicleById(id, garageId) {
+  const filter = { _id: id, ...(await garageScopeFilter(garageId)) };
+  const vehicle = await Vehicle.findOne(filter).populate('customer');
   if (!vehicle) throw new ApiError(404, 'Vehicle not found');
   return enrichVehicle(vehicle);
 }

@@ -17,26 +17,37 @@ function dueOf(doc) {
   return Math.max((doc.totalCost || 0) - (doc.amountPaid || 0), 0);
 }
 
-async function getDashboardStats() {
+const { isDefaultGarage } = require('./scope');
+
+async function gf(garageId) {
+  if (!garageId) return {};
+  if (await isDefaultGarage(garageId)) {
+    return { $or: [{ garage: garageId }, { garage: { $exists: false } }] };
+  }
+  return { garage: garageId };
+}
+
+async function getDashboardStats(garageId) {
   const { start, end } = kathmanduTodayRange();
   const todayFilter = { $gte: start, $lt: end };
+  const base = await gf(garageId);
 
   const [vehicles, customers, services, servicesToday, activeServices] = await Promise.all([
-    Vehicle.countDocuments(),
-    Customer.countDocuments(),
-    ServiceRecord.countDocuments(),
-    ServiceRecord.countDocuments({ serviceDate: todayFilter }),
+    Vehicle.countDocuments(base),
+    Customer.countDocuments(base),
+    ServiceRecord.countDocuments(base),
+    ServiceRecord.countDocuments({ ...base, serviceDate: todayFilter }),
     ServiceRecord.countDocuments({
-      $or: [{ status: 'in-progress' }, { status: { $exists: false } }],
+      $and: [base, { $or: [{ status: 'in-progress' }, { status: { $exists: false } }] }],
     }),
   ]);
 
   const [todayServices, todaySales, todayExpenses, allServices, allSales] = await Promise.all([
-    ServiceRecord.find({ serviceDate: todayFilter }).select('totalCost amountPaid'),
-    Sale.find({ date: todayFilter }).select('totalCost amountPaid'),
-    Expense.find({ date: todayFilter }).select('amount'),
-    ServiceRecord.find({}).select('totalCost amountPaid'),
-    Sale.find({}).select('totalCost amountPaid'),
+    ServiceRecord.find({ ...base, serviceDate: todayFilter }).select('totalCost amountPaid'),
+    Sale.find({ ...base, date: todayFilter }).select('totalCost amountPaid'),
+    Expense.find({ ...base, date: todayFilter }).select('amount'),
+    ServiceRecord.find(base).select('totalCost amountPaid'),
+    Sale.find(base).select('totalCost amountPaid'),
   ]);
 
   const sum = (docs, fn) => docs.reduce((s, d) => s + fn(d), 0);

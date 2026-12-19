@@ -14,6 +14,8 @@ import { isTmpId } from './selectors';
 const KEY = 'garage.local.v1';
 
 const emptyState = () => ({
+  garages: [],
+  activeGarageId: null,
   customers: [],
   vehicles: [],
   services: [],
@@ -86,7 +88,9 @@ export async function initLocalStore() {
     state = emptyState();
   }
   loaded = true;
+  api.setActiveGarageId(state.activeGarageId || null);
   notify();
+  bootstrapGarages().catch(() => {});
   NetInfo.addEventListener((s) => {
     if (s.isConnected) syncNow().catch(() => {});
   });
@@ -113,6 +117,58 @@ function saleTotalOf(s) {
   return Math.round((Number(s.quantity) || 0) * (Number(s.unitPrice) || 0) * 100) / 100;
 }
 
+// ---------- garage (tenant) selection ----------
+
+// Ensures the phone knows its garages: fetches the list + default garage,
+// adopts the default as active when none is stored yet, then syncs data.
+export async function bootstrapGarages() {
+  try {
+    const [garages, def] = await Promise.all([api.getGarages(), api.getDefaultGarage()]);
+    state.garages = garages || [];
+    if (!state.activeGarageId && def) {
+      state.activeGarageId = def._id;
+      api.setActiveGarageId(def._id);
+    }
+    await persist();
+  } catch {
+    // Offline first-run: garages list stays empty until a connection;
+    // mutations still work locally and carry garage ids once known.
+  }
+  return syncNow();
+}
+
+export async function refreshGarages() {
+  const garages = await api.getGarages();
+  state.garages = garages || [];
+  if (!state.activeGarageId && garages && garages[0]) {
+    state.activeGarageId = garages[0]._id;
+    api.setActiveGarageId(garages[0]._id);
+  }
+  await persist();
+  return state.garages;
+}
+
+export async function switchGarage(garageId) {
+  if (!garageId || garageId === state.activeGarageId) return;
+  state.activeGarageId = garageId;
+  api.setActiveGarageId(garageId);
+  // Local data belongs to the previous garage — clear it so another
+  // shop's vehicles/bills never show. Unsynced changes for the old
+  // garage should be synced first; Settings warns before switching
+  // while changes are pending.
+  state.customers = [];
+  state.vehicles = [];
+  state.services = [];
+  state.sales = [];
+  state.expenses = [];
+  state.pendingOps = [];
+  needsFreshPull = true;
+  await persist();
+  kickSync();
+}
+
+let needsFreshPull = false;
+
 // ---------- mutations (instant locally, queued for sync) ----------
 
 export async function createVehicleRegistration(payload) {
@@ -124,6 +180,7 @@ export async function createVehicleRegistration(payload) {
     customerId = genId('tmp_cust');
     state.customers.push({
       _id: customerId,
+      garage: state.activeGarageId || undefined,
       name: customerInput.name,
       phone: normalizeNepalPhone(customerInput.phone) || customerInput.phone,
       address: customerInput.address || '',
@@ -140,6 +197,7 @@ export async function createVehicleRegistration(payload) {
   const vehicle = {
     _id: genId('tmp_veh'),
     clientId,
+    garage: state.activeGarageId || undefined,
     registrationNumber: String(payload.registrationNumber || '').trim(),
     normalizedRegistration: normalizePlate(payload.registrationNumber),
     type: payload.type,
@@ -180,6 +238,7 @@ export async function createService(vehicleIdParam, payload) {
   const entity = {
     _id: genId('tmp_svc'),
     clientId,
+    garage: state.activeGarageId || undefined,
     vehicle: vehicleId,
     serviceDate: payload.serviceDate,
     odometerKm: payload.odometerKm,
@@ -230,6 +289,7 @@ export async function updateService(vehicleIdParam, recordIdParam, payload) {
     else {
       state.pendingOps.push({ opId: genId('op'), type: 'updateService', vehicleId, recordId, payload });
     }
+    // (recordId already normalized to the resolved entity id above)
   }
   await persist();
   kickSync();
@@ -259,6 +319,7 @@ export async function createSale(payload) {
   const entity = {
     _id: genId('tmp_sale'),
     clientId,
+    garage: state.activeGarageId || undefined,
     itemName: payload.itemName,
     quantity: Number(payload.quantity) || 1,
     unitPrice: Number(payload.unitPrice) || 0,
@@ -316,6 +377,7 @@ export async function createExpense(payload) {
   const entity = {
     _id: genId('tmp_exp'),
     clientId,
+    garage: state.activeGarageId || undefined,
     title: payload.title,
     category: payload.category || 'Other',
     amount: Number(payload.amount) || 0,
@@ -529,6 +591,33 @@ export async function resetQuarantinedOps() {
 export function syncNow() {
   if (syncPromise) return syncPromise;
   syncPromise = (async () => {
+    // Adopt the active garage from the server list if we lost it (e.g. after
+    // a switch while offline the header may be stale on first launch).
+    if (!state.activeGarageId) {
+      try {
+        const def = await api.getDefaultGarage();
+        if (def) {
+          state.activeGarageId = def._id;
+          api.setActiveGarageId(def._id);
+        }
+      } catch {
+        // offline: proceed with local-only operation
+      }
+    }
+    if (needsFreshPull) {
+      needsFreshPull = false;
+      try {
+        const all = await api.pullSyncAll();
+        mergePull(all);
+        state.lastSyncedAt = new Date().toISOString();
+        state.lastSyncError = null;
+      } catch (e) {
+        state.lastSyncError = e.message;
+        needsFreshPull = true;
+      }
+      await persist();
+      return;
+    }
     // Offline fast-fail: don't burn request timeouts when there is no network.
     try {
       const net = await NetInfo.fetch();

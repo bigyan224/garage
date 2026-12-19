@@ -8,8 +8,10 @@ const INTERVAL_DAYS = 90;
 const UPCOMING_WINDOW_DAYS = 30;
 const DAY_MS = 86400000;
 
-async function listUpcomingReminders() {
-  const records = await ServiceRecord.find()
+const { garageFilter } = require('./scope');
+
+async function listUpcomingReminders(garageId) {
+  const records = await ServiceRecord.find(await garageFilter({ garageId }))
     .sort({ serviceDate: -1, createdAt: -1 })
     .populate({ path: 'vehicle', populate: { path: 'customer' } });
 

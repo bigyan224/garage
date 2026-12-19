@@ -10,12 +10,12 @@ const getCalendar = asyncHandler(async (req, res) => {
       message: 'Query ?bsYear=2083&bsMonth=8 is required',
     });
   }
-  const calendar = await reportsService.getCalendarMonth(bsYear, bsMonth);
+  const calendar = await reportsService.getCalendarMonth(bsYear, bsMonth, req.garageId);
   res.json({ success: true, data: calendar });
 });
 
 const getDay = asyncHandler(async (req, res) => {
-  const day = await reportsService.getDayServices(req.query.date);
+  const day = await reportsService.getDayServices(req.query.date, req.garageId);
   res.json({ success: true, data: day });
 });
 
@@ -25,6 +25,7 @@ const getSummary = asyncHandler(async (req, res) => {
     bsYear: req.query.bsYear,
     bsMonth: req.query.bsMonth,
     date: req.query.date,
+    garageId: req.garageId,
   });
   res.json({ success: true, data: summary });
 });

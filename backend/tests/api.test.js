@@ -460,3 +460,49 @@ test('offline sync: clientId creates are idempotent + sync/all snapshot', skipOp
     await Customer.deleteOne({ _id: custId });
   }
 });
+
+test('multi-garage isolation: header tenant sees only its own data', skipOpts, async () => {
+  const Garage = require('../src/models/Garage');
+  const g2 = await Garage.create({ name: 'Second Test Garage' });
+  const hdr = { 'x-garage-id': String(g2._id) };
+
+  async function reqH(method, path, body) {
+    const res = await fetch(base + path, {
+      method,
+      headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...hdr },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    return { status: res.status, body: await res.json() };
+  }
+
+  try {
+    // Same plate as garage 1's test vehicle is allowed in garage 2.
+    const reg = await reqH('POST', '/api/v1/vehicles', {
+      registrationNumber: 'BA99PA9999',
+      type: 'motorcycle',
+      customer: { name: 'Tenant Two', phone: '9800000099' },
+    });
+    assert.equal(reg.status, 201, JSON.stringify(reg.body));
+    const vid2 = reg.body.data.vehicle._id;
+
+    // Garage 2 sees its vehicle; garage 1 does not.
+    const inG2 = await reqH('GET', '/api/v1/vehicles?q=BA99PA9999');
+    assert.equal(inG2.body.data.vehicles.length, 1);
+
+    // Default garage (no header) must not see garage 2's vehicle.
+    const inG1 = await req('GET', '/api/v1/vehicles?q=BA99PA9999');
+    const g1Ids = inG1.body.data.vehicles.map((v) => v._id);
+    assert.ok(!g1Ids.includes(vid2));
+
+    // Garage 2's sync snapshot contains only its own data.
+    const sync2 = await reqH('GET', '/api/v1/sync/all');
+    assert.ok(sync2.body.data.vehicles.some((v) => v._id === vid2));
+    assert.ok(!sync2.body.data.vehicles.some((v) => v._id === vehicleId));
+
+    await ServiceRecord.deleteMany({ vehicle: vid2 });
+    await Vehicle.deleteOne({ _id: vid2 });
+    await Customer.deleteMany({ garage: g2._id });
+  } finally {
+    await Garage.deleteOne({ _id: g2._id });
+  }
+});

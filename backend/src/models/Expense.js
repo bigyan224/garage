@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 
 const expenseSchema = new mongoose.Schema(
   {
+    garage: { type: mongoose.Schema.Types.ObjectId, ref: 'Garage', index: true },
     clientId: { type: String, unique: true, sparse: true },
     title: { type: String, required: true, trim: true },
     category: { type: String, trim: true, default: 'Other' },

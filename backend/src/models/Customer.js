@@ -3,6 +3,7 @@ const { normalizeNepalPhone, isNepalMobile } = require('../utils/normalizePhone'
 
 const customerSchema = new mongoose.Schema(
   {
+    garage: { type: mongoose.Schema.Types.ObjectId, ref: 'Garage', index: true },
     name: { type: String, required: true, trim: true, minlength: 2 },
     phone: {
       type: String,
@@ -23,6 +24,6 @@ customerSchema.pre('validate', function () {
   if (this.phone) this.phone = normalizeNepalPhone(this.phone);
 });
 
-customerSchema.index({ phone: 1 });
+customerSchema.index({ garage: 1, phone: 1 });
 
 module.exports = mongoose.model('Customer', customerSchema);

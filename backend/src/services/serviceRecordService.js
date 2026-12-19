@@ -2,19 +2,24 @@ const ServiceRecord = require('../models/ServiceRecord');
 const Vehicle = require('../models/Vehicle');
 const ApiError = require('../utils/ApiError');
 
-async function assertVehicleExists(vehicleId) {
-  const vehicle = await Vehicle.findById(vehicleId);
+const { garageFilter } = require('./scope');
+
+async function assertVehicleExists(vehicleId, garageId) {
+  const base = garageId ? await garageFilter({ garageId }) : {};
+  const filter = { _id: vehicleId, ...base };
+  const vehicle = await Vehicle.findOne(filter);
   if (!vehicle) throw new ApiError(404, 'Vehicle not found');
   return vehicle;
 }
 
-async function createServiceRecord(vehicleId, data) {
+async function createServiceRecord(vehicleId, data, garageId) {
   if (data.clientId) {
     const existing = await ServiceRecord.findOne({ clientId: data.clientId });
     if (existing) return existing;
   }
-  await assertVehicleExists(vehicleId);
+  const vehicle = await assertVehicleExists(vehicleId, garageId);
   const record = await ServiceRecord.create({
+    garage: vehicle.garage || garageId || undefined,
     clientId: data.clientId || undefined,
     vehicle: vehicleId,
     serviceDate: data.serviceDate || undefined,
@@ -33,29 +38,30 @@ async function createServiceRecord(vehicleId, data) {
   return record;
 }
 
-async function listServiceRecords(vehicleId, { limit = 50, skip = 0 } = {}) {
-  await assertVehicleExists(vehicleId);
+async function listServiceRecords(vehicleId, { limit = 50, skip = 0 } = {}, garageId) {
+  const vehicle = await assertVehicleExists(vehicleId, garageId);
   const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), 100);
   const safeSkip = Math.max(Number(skip) || 0, 0);
-  return ServiceRecord.find({ vehicle: vehicleId })
+  const base = vehicle.garage ? await garageFilter({ garageId: vehicle.garage }) : {};
+  return ServiceRecord.find({ vehicle: vehicle._id, ...base })
     .sort({ serviceDate: -1, createdAt: -1 })
     .skip(safeSkip)
     .limit(safeLimit);
 }
 
-async function listRecentServiceRecords(limit = 20) {
+async function listRecentServiceRecords(limit = 20, garageId) {
   const safeLimit = Math.min(Math.max(Number(limit) || 20, 1), 100);
-  return ServiceRecord.find()
+  return ServiceRecord.find(await garageFilter({ garageId }))
     .sort({ serviceDate: -1, createdAt: -1 })
     .limit(safeLimit)
     .populate({ path: 'vehicle', populate: { path: 'customer' } });
 }
 
-async function listActiveServiceRecords(limit = 20) {
+async function listActiveServiceRecords(limit = 20, garageId) {
   const safeLimit = Math.min(Math.max(Number(limit) || 20, 1), 100);
   // Legacy records created before the status field existed count as active.
   const records = await ServiceRecord.find({
-    $or: [{ status: 'in-progress' }, { status: { $exists: false } }],
+    $and: [await garageFilter({ garageId }), { $or: [{ status: 'in-progress' }, { status: { $exists: false } }] }],
   })
     .sort({ serviceDate: -1, createdAt: -1 })
     .limit(safeLimit)
@@ -66,18 +72,26 @@ async function listActiveServiceRecords(limit = 20) {
   return records;
 }
 
-async function getServiceRecord(vehicleId, recordId) {
-  await assertVehicleExists(vehicleId);
-  const record = await ServiceRecord.findOne({ _id: recordId, vehicle: vehicleId });
+async function getServiceRecord(vehicleId, recordId, garageId) {
+  const vehicle = await assertVehicleExists(vehicleId, garageId);
+  const record = await ServiceRecord.findOne({
+    _id: recordId,
+    vehicle: vehicle._id,
+    ...(vehicle.garage ? await garageFilter({ garageId: vehicle.garage }) : {}),
+  });
   if (!record) throw new ApiError(404, 'Service record not found');
   return record;
 }
 
 // Mechanic actions from the profile: mark completed / record a payment,
 // and correcting mistakes (date, odometer, parts, labour) via Edit.
-async function updateServiceRecord(vehicleId, recordId, data) {
-  await assertVehicleExists(vehicleId);
-  const record = await ServiceRecord.findOne({ _id: recordId, vehicle: vehicleId });
+async function updateServiceRecord(vehicleId, recordId, data, garageId) {
+  const vehicle = await assertVehicleExists(vehicleId, garageId);
+  const record = await ServiceRecord.findOne({
+    _id: recordId,
+    vehicle: vehicle._id,
+    ...(vehicle.garage ? await garageFilter({ garageId: vehicle.garage }) : {}),
+  });
   if (!record) throw new ApiError(404, 'Service record not found');
 
   if (data.status !== undefined) record.status = data.status;
@@ -98,9 +112,13 @@ async function updateServiceRecord(vehicleId, recordId, data) {
   return record;
 }
 
-async function deleteServiceRecord(vehicleId, recordId) {
-  await assertVehicleExists(vehicleId);
-  const deleted = await ServiceRecord.findOneAndDelete({ _id: recordId, vehicle: vehicleId });
+async function deleteServiceRecord(vehicleId, recordId, garageId) {
+  const vehicle = await assertVehicleExists(vehicleId, garageId);
+  const deleted = await ServiceRecord.findOneAndDelete({
+    _id: recordId,
+    vehicle: vehicle._id,
+    ...(vehicle.garage ? await garageFilter({ garageId: vehicle.garage }) : {}),
+  });
   if (!deleted) throw new ApiError(404, 'Service record not found');
   return deleted;
 }

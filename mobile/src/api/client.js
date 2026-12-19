@@ -5,13 +5,28 @@
 const BASE_URL =
   process.env.EXPO_PUBLIC_API_BASE_URL || 'http://localhost:5000/api/v1';
 
+// Active garage (tenant) id, set by the local store at init/switch.
+// Sent as x-garage-id on every request; backend falls back to the
+// default garage when absent (pre-auth tenancy).
+let activeGarageId = null;
+
+export function setActiveGarageId(id) {
+  activeGarageId = id || null;
+}
+
+export function getActiveGarageId() {
+  return activeGarageId;
+}
+
 async function request(path, options = {}) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (activeGarageId) headers['x-garage-id'] = activeGarageId;
   let res;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 10000);
   try {
     res = await fetch(`${BASE_URL}${path}`, {
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       signal: controller.signal,
       ...options,
     });
@@ -125,6 +140,20 @@ export async function pingBackend(timeoutMs = 4000) {
   } finally {
     clearTimeout(timer);
   }
+}
+
+export function getGarages() {
+  return request('/garages').then((d) => d.garages);
+}
+
+export function getDefaultGarage() {
+  return request('/garages/default').then((d) => d.garage);
+}
+
+export function createGarage(payload) {
+  return request('/garages', { method: 'POST', body: JSON.stringify(payload) }).then(
+    (d) => d.garage
+  );
 }
 
 export function pullSyncAll() {

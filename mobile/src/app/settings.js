@@ -1,10 +1,17 @@
 import { useCallback, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
 import { useNetInfo } from '@react-native-community/netinfo';
-import { API_BASE_URL, getHealth } from '../api/client';
-import { resetQuarantinedOps, syncNow, useLocalState } from '../data/localStore';
+import { API_BASE_URL, createGarage, getHealth } from '../api/client';
+import {
+  refreshGarages,
+  resetQuarantinedOps,
+  switchGarage,
+  syncNow,
+  useLocalState,
+} from '../data/localStore';
+import TextField from '../components/TextField';
 import AppButton from '../components/AppButton';
 import DetailHeader from '../components/DetailHeader';
 import { theme } from '../theme';
@@ -45,8 +52,50 @@ export default function SettingsScreen() {
   useFocusEffect(
     useCallback(() => {
       void check();
+      refreshGarages().catch(() => {});
     }, [check])
   );
+
+  const activeGarage = (localState.garages || []).find((g) => g._id === localState.activeGarageId);
+  const [newGarageName, setNewGarageName] = useState('');
+  const [creating, setCreating] = useState(false);
+
+  async function onSelectGarage(garage) {
+    if (garage._id === localState.activeGarageId) return;
+    const pending = localState.pendingOps.filter((o) => !o.quarantined).length;
+    const doSwitch = async () => {
+      await switchGarage(garage._id);
+      Alert.alert('Garage switched', `Now showing ${garage.name}.`);
+    };
+    if (pending > 0) {
+      Alert.alert(
+        'Unsynced changes',
+        `${pending} ${pending === 1 ? 'change is' : 'changes are'} waiting to sync for the current garage. Switching now will discard the local copies — sync first, or continue anyway?`,
+        [
+          { text: 'Sync first', onPress: async () => { await syncNow(); await doSwitch(); } },
+          { text: 'Continue anyway', style: 'destructive', onPress: doSwitch },
+          { text: 'Cancel', style: 'cancel' },
+        ]
+      );
+      return;
+    }
+    await doSwitch();
+  }
+
+  async function onCreateGarage() {
+    const name = newGarageName.trim();
+    if (name.length < 2) return;
+    setCreating(true);
+    try {
+      await createGarage({ name });
+      setNewGarageName('');
+      await refreshGarages();
+    } catch (e) {
+      Alert.alert('Could not create garage', e.message);
+    } finally {
+      setCreating(false);
+    }
+  }
 
   async function onSyncNow() {
     setSyncing(true);
@@ -61,6 +110,51 @@ export default function SettingsScreen() {
     <View style={styles.wrapper}>
       <DetailHeader title="Settings" />
       <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+      <Text style={styles.section}>Garage</Text>
+      <View style={styles.card}>
+        <InfoRow
+          icon="business-outline"
+          label="Active garage"
+          value={activeGarage ? activeGarage.name : localState.activeGarageId ? '…' : 'Not set'}
+        />
+        {(localState.garages || []).map((g) => {
+          const isActive = g._id === localState.activeGarageId;
+          return (
+            <Pressable
+              key={g._id}
+              onPress={() => onSelectGarage(g)}
+              style={({ pressed }) => [styles.garageRow, pressed && styles.pressed]}
+            >
+              <Ionicons
+                name={isActive ? 'radio-button-on' : 'radio-button-off'}
+                size={20}
+                color={isActive ? theme.colors.primary : theme.colors.textMuted}
+              />
+              <Text style={[styles.garageName, isActive && styles.garageNameActive]}>{g.name}</Text>
+              {g.isDefault && <Text style={styles.defaultTag}>Default</Text>}
+            </Pressable>
+          );
+        })}
+        <View style={styles.newGarageRow}>
+          <View style={styles.newGarageInput}>
+            <TextField
+              label="New garage name"
+              value={newGarageName}
+              onChangeText={setNewGarageName}
+              placeholder="e.g. Sharma Auto Works"
+              inputStyle={styles.lastFieldInput}
+            />
+          </View>
+          <AppButton
+            title={creating ? '…' : 'Add'}
+            onPress={onCreateGarage}
+            loading={creating}
+            disabled={newGarageName.trim().length < 2}
+            style={styles.addGarageBtn}
+          />
+        </View>
+      </View>
+
       <Text style={styles.section}>Sync</Text>
       <View style={styles.card}>
         <InfoRow
@@ -187,6 +281,23 @@ const styles = StyleSheet.create({
   error: { color: theme.colors.error, fontSize: theme.fontSize.sm, marginTop: theme.spacing.sm },
   checkBtn: { marginTop: theme.spacing.sm },
   syncHint: { marginTop: theme.spacing.sm },
+  garageRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm,
+    paddingVertical: theme.spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.border,
+    minHeight: 44,
+  },
+  garageName: { flex: 1, fontSize: theme.fontSize.md, fontWeight: '600', color: theme.colors.text },
+  garageNameActive: { color: theme.colors.primary, fontWeight: '800' },
+  defaultTag: { fontSize: 11, fontWeight: '800', color: theme.colors.primary, backgroundColor: theme.colors.primarySoft, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, overflow: 'hidden' },
+  newGarageRow: { flexDirection: 'row', gap: theme.spacing.sm, alignItems: 'flex-start', marginTop: theme.spacing.md },
+  newGarageInput: { flex: 1 },
+  addGarageBtn: { minWidth: 84 },
+  lastFieldInput: { marginBottom: 0 },
+  pressed: { opacity: 0.8 },
   helpTitle: { fontSize: theme.fontSize.md, fontWeight: '800', color: theme.colors.text, marginTop: theme.spacing.sm },
   helpText: { fontSize: theme.fontSize.md, color: theme.colors.textMuted, lineHeight: 22 },
 });

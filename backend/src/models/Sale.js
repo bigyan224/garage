@@ -4,6 +4,7 @@ const mongoose = require('mongoose');
 // over the counter). Optionally linked to customer name/phone.
 const saleSchema = new mongoose.Schema(
   {
+    garage: { type: mongoose.Schema.Types.ObjectId, ref: 'Garage', index: true },
     clientId: { type: String, unique: true, sparse: true },
     itemName: { type: String, required: true, trim: true },
     quantity: { type: Number, default: 1, min: 0 },

@@ -9,7 +9,7 @@ const transactionsRouter = express.Router();
 transactionsRouter.get(
   '/recent',
   asyncHandler(async (req, res) => {
-    const transactions = await transactionService.listRecentTransactions(req.query.limit);
+    const transactions = await transactionService.listRecentTransactions(req.query.limit, req.garageId);
     res.json({ success: true, data: { transactions } });
   })
 );
@@ -18,7 +18,7 @@ const remindersRouter = express.Router();
 remindersRouter.get(
   '/upcoming',
   asyncHandler(async (req, res) => {
-    const reminders = await reminderService.listUpcomingReminders();
+    const reminders = await reminderService.listUpcomingReminders(req.garageId);
     res.json({ success: true, data: { reminders } });
   })
 );
@@ -27,7 +27,7 @@ const activeServicesRouter = express.Router();
 activeServicesRouter.get(
   '/active',
   asyncHandler(async (req, res) => {
-    const serviceRecords = await serviceRecordService.listActiveServiceRecords(req.query.limit);
+    const serviceRecords = await serviceRecordService.listActiveServiceRecords(req.query.limit, req.garageId);
     res.json({ success: true, data: { serviceRecords } });
   })
 );

@@ -1,12 +1,19 @@
 const Sale = require('../models/Sale');
 const ApiError = require('../utils/ApiError');
 
-async function createSale(data) {
+const { garageFilter } = require('./scope');
+
+async function gf(garageId) {
+  return garageId ? garageFilter({ garageId }) : {};
+}
+
+async function createSale(data, garageId) {
   if (data.clientId) {
     const existing = await Sale.findOne({ clientId: data.clientId });
     if (existing) return existing;
   }
   return Sale.create({
+    garage: garageId || undefined,
     clientId: data.clientId || undefined,
     itemName: data.itemName,
     quantity: data.quantity || 1,
@@ -19,13 +26,13 @@ async function createSale(data) {
   });
 }
 
-async function listSales(limit = 20) {
+async function listSales(limit = 20, garageId) {
   const safeLimit = Math.min(Math.max(Number(limit) || 20, 1), 100);
-  return Sale.find().sort({ date: -1, createdAt: -1 }).limit(safeLimit);
+  return Sale.find(await gf(garageId)).sort({ date: -1, createdAt: -1 }).limit(safeLimit);
 }
 
-async function updateSale(id, data) {
-  const sale = await Sale.findById(id);
+async function updateSale(id, data, garageId) {
+  const sale = await Sale.findOne({ _id: id, ...(await gf(garageId)) });
   if (!sale) throw new ApiError(404, 'Sale not found');
   if (data.amountPaid !== undefined) {
     if (Number(data.amountPaid) !== Number(sale.amountPaid)) {

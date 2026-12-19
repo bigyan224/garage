@@ -11,9 +11,15 @@ function utcMidnightOf(date) {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
 }
 
+const { garageFilter } = require('./scope');
+
+async function gf(garageId) {
+  return garageId ? garageFilter({ garageId }) : {};
+}
+
 // Daily sales heat-map data for one BS month: services + quick sales totals
 // per BS day (the Reports calendar shades each circle by this amount).
-async function getCalendarMonth(bsYear, bsMonth) {
+async function getCalendarMonth(bsYear, bsMonth, garageId) {
   const monthNameEn = MONTHS_EN[bsMonth - 1];
   if (!monthNameEn) throw new ApiError(400, 'bsMonth must be 1-12');
 
@@ -35,8 +41,9 @@ async function getCalendarMonth(bsYear, bsMonth) {
     servicesCount: 0,
   }));
 
-  const range = { serviceDate: { $gte: monthStart, $lt: monthEnd } };
-  const saleRange = { date: { $gte: monthStart, $lt: monthEnd } };
+  const base = await gf(garageId);
+  const range = { ...base, serviceDate: { $gte: monthStart, $lt: monthEnd } };
+  const saleRange = { ...base, date: { $gte: monthStart, $lt: monthEnd } };
   const [services, sales] = await Promise.all([
     ServiceRecord.find(range).select('serviceDate totalCost amountPaid'),
     Sale.find(saleRange).select('date totalCost amountPaid'),
@@ -78,11 +85,12 @@ function bsMonthRange(bsYear, bsMonth) {
   return { start: monthStart, end: utcMidnightOf(next) };
 }
 
-async function sumRange(start, end, dateFieldSvc = 'serviceDate') {
+async function sumRange(start, end, garageId, dateFieldSvc = 'serviceDate') {
+  const base = await gf(garageId);
   const [services, sales, expenses] = await Promise.all([
-    ServiceRecord.find({ [dateFieldSvc]: { $gte: start, $lt: end } }).select('totalCost amountPaid'),
-    Sale.find({ date: { $gte: start, $lt: end } }).select('totalCost amountPaid'),
-    Expense.find({ date: { $gte: start, $lt: end } }).select('amount'),
+    ServiceRecord.find({ ...base, [dateFieldSvc]: { $gte: start, $lt: end } }).select('totalCost amountPaid'),
+    Sale.find({ ...base, date: { $gte: start, $lt: end } }).select('totalCost amountPaid'),
+    Expense.find({ ...base, date: { $gte: start, $lt: end } }).select('amount'),
   ]);
   const sold = [...services, ...sales];
   const salesAmount = sold.reduce((s, r) => s + (r.totalCost || 0), 0);
@@ -102,42 +110,43 @@ async function sumRange(start, end, dateFieldSvc = 'serviceDate') {
 }
 
 // Period totals for the Reports Day/Month/Year switch.
-async function getPeriodSummary({ period, bsYear, bsMonth, date }) {
+async function getPeriodSummary({ period, bsYear, bsMonth, date, garageId }) {
   if (period === 'day') {
     const m = String(date || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
     if (!m) throw new ApiError(400, 'Query ?date=YYYY-MM-DD is required for period=day');
     const [, y, mo, d] = m.map(Number);
     const start = new Date(Date.UTC(y, mo - 1, d) - KATHMANDU_OFFSET_MS);
-    return { period, ...(await sumRange(start, new Date(start.getTime() + DAY_MS))) };
+    return { period, ...(await sumRange(start, new Date(start.getTime() + DAY_MS), garageId)) };
   }
   if (period === 'month') {
     if (!bsYear || !bsMonth) throw new ApiError(400, 'Query ?bsYear=&bsMonth= required for period=month');
     const { start, end } = bsMonthRange(Number(bsYear), Number(bsMonth));
-    return { period, bsYear: Number(bsYear), bsMonth: Number(bsMonth), ...(await sumRange(start, end)) };
+    return { period, bsYear: Number(bsYear), bsMonth: Number(bsMonth), ...(await sumRange(start, end, garageId)) };
   }
   if (period === 'year') {
     if (!bsYear) throw new ApiError(400, 'Query ?bsYear= required for period=year');
     const start = utcMidnightOf(bsToAd(Number(bsYear), 1, 1));
     const end = utcMidnightOf(bsToAd(Number(bsYear) + 1, 1, 1));
-    return { period, bsYear: Number(bsYear), ...(await sumRange(start, end)) };
+    return { period, bsYear: Number(bsYear), ...(await sumRange(start, end, garageId)) };
   }
   throw new ApiError(400, 'period must be day, month or year');
 }
 
 // Services of one AD calendar day (Kathmandu), plus day summary.
-async function getDayServices(dateStr) {
+async function getDayServices(dateStr, garageId) {
   const m = String(dateStr || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!m) throw new ApiError(400, 'Query ?date=YYYY-MM-DD is required');
   const [, y, mo, d] = m.map(Number);
   const start = new Date(Date.UTC(y, mo - 1, d) - KATHMANDU_OFFSET_MS);
   const end = new Date(start.getTime() + DAY_MS);
 
+  const base = await gf(garageId);
   const [services, expenses, daySales] = await Promise.all([
-    ServiceRecord.find({ serviceDate: { $gte: start, $lt: end } })
+    ServiceRecord.find({ ...base, serviceDate: { $gte: start, $lt: end } })
       .sort({ serviceDate: -1, createdAt: -1 })
       .populate({ path: 'vehicle', populate: { path: 'customer' } }),
-    Expense.find({ date: { $gte: start, $lt: end } }).select('amount'),
-    Sale.find({ date: { $gte: start, $lt: end } }).select('totalCost amountPaid'),
+    Expense.find({ ...base, date: { $gte: start, $lt: end } }).select('amount'),
+    Sale.find({ ...base, date: { $gte: start, $lt: end } }).select('totalCost amountPaid'),
   ]);
 
   const dayDate = new Date(Date.UTC(y, mo - 1, d, 12));

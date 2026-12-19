@@ -1,7 +1,13 @@
 const Expense = require('../models/Expense');
 const ApiError = require('../utils/ApiError');
 
-async function createExpense(data) {
+const { garageFilter } = require('./scope');
+
+async function gf(garageId) {
+  return garageId ? garageFilter({ garageId }) : {};
+}
+
+async function createExpense(data, garageId) {
   if (!data || !String(data.title || '').trim()) {
     throw new ApiError(400, 'Expense title is required');
   }
@@ -10,6 +16,7 @@ async function createExpense(data) {
     if (existing) return existing;
   }
   return Expense.create({
+    garage: garageId || undefined,
     clientId: data.clientId || undefined,
     title: data.title,
     category: data.category || 'Other',
@@ -19,9 +26,9 @@ async function createExpense(data) {
   });
 }
 
-async function listExpenses(limit = 20) {
+async function listExpenses(limit = 20, garageId) {
   const safeLimit = Math.min(Math.max(Number(limit) || 20, 1), 100);
-  return Expense.find().sort({ date: -1, createdAt: -1 }).limit(safeLimit);
+  return Expense.find(await gf(garageId)).sort({ date: -1, createdAt: -1 }).limit(safeLimit);
 }
 
 module.exports = { createExpense, listExpenses };

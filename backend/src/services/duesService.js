@@ -36,14 +36,23 @@ function toItem(kind, doc, todayStart) {
 
 // All unpaid/partial bills (services + quick sales), oldest first so the
 // dues that need chasing float to the top — same ordering as store-pos.
-async function listPendingDues() {
+const { garageFilter } = require('./scope');
+
+async function listPendingDues(garageId) {
   const { start: todayStart } = kathmanduTodayRange();
+  const base = await garageFilter({ garageId });
 
   const [services, sales] = await Promise.all([
-    ServiceRecord.find({ $expr: { $gt: ['$totalCost', { $ifNull: ['$amountPaid', 0] }] } })
+    ServiceRecord.find({
+      ...base,
+      $expr: { $gt: ['$totalCost', { $ifNull: ['$amountPaid', 0] }] },
+    })
       .sort({ serviceDate: 1 })
       .populate({ path: 'vehicle', populate: { path: 'customer' } }),
-    Sale.find({ $expr: { $gt: ['$totalCost', { $ifNull: ['$amountPaid', 0] }] } }).sort({ date: 1 }),
+    Sale.find({
+      ...base,
+      $expr: { $gt: ['$totalCost', { $ifNull: ['$amountPaid', 0] }] },
+    }).sort({ date: 1 }),
   ]);
 
   const items = [

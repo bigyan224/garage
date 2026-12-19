@@ -72,7 +72,22 @@ All responses: `{ success: true, data: {...} }` or `{ success: false, message }`
 | GET | `/reports/summary?period=day\|month\|year&...` | Period totals: sales, received, transactions, dues, expenses, net |
 | GET | `/dues/pending` | Unpaid/partial bills oldest-first + overdue (>30d) totals |
 | PATCH | `/sales/:id` | Record payment on a quick sale (`amountPaid`) |
+| GET/POST | `/garages` (+ `/garages/default`) | Tenant list/create; header `x-garage-id` scopes all data APIs |
 | GET | `/sync/all` | Full snapshot for offline-first clients |
+
+## Multi-garage (tenancy, pre-auth)
+
+One backend serves many garages. Every record (customers, vehicles,
+services, sales, expenses) carries a `garage` ref; the client sends
+`x-garage-id` and all APIs — including `/sync/all` — are scoped to it.
+No header = the **default garage** (`isDefault`), which keeps legacy
+installs working: on boot the server creates the default garage and
+backfills pre-tenancy records onto it. Plate uniqueness is per garage,
+customer phone dedupe is per garage. Mobile stores one active garage;
+**Settings → Garage** lists/creates garages and switches tenants
+(local data is replaced by a fresh pull; unsynced changes prompt a
+sync-first warning). Authentication will later derive the garage from
+the logged-in user instead of the header.
 
 ## Offline-first behavior
 

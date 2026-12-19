@@ -12,6 +12,8 @@ const syncRoutes = require('./routes/syncRoutes');
 const saleRoutes = require('./routes/saleRoutes');
 const expenseRoutes = require('./routes/expenseRoutes');
 const { transactionsRouter, remindersRouter, activeServicesRouter } = require('./routes/homeRoutes');
+const garageRoutes = require('./routes/garageRoutes');
+const garageScope = require('./middleware/garageScope');
 const notFound = require('./middleware/notFound');
 const errorHandler = require('./middleware/errorHandler');
 
@@ -19,6 +21,9 @@ const app = express();
 
 app.use(cors({ origin: config.corsOrigin === '*' ? true : config.corsOrigin.split(',') }));
 app.use(express.json());
+
+// Tenant scope must run before routes: header x-garage-id, else default garage.
+app.use(garageScope);
 
 app.use('/api/v1/health', healthRoutes);
 app.use('/api/v1/customers', customerRoutes);
@@ -33,6 +38,7 @@ app.use('/api/v1/reminders', remindersRouter);
 app.use('/api/v1/reports', reportsRoutes);
 app.use('/api/v1/dues', duesRoutes);
 app.use('/api/v1/sync', syncRoutes);
+app.use('/api/v1/garages', garageRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
