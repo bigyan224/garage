@@ -128,6 +128,14 @@ If the phone cannot reach it, update `EXPO_PUBLIC_API_BASE_URL` in
 `mobile/.env.local` to this machine's current LAN IP (`ipconfig`), then
 reload the app in Expo Go.
 
+**One-click dev start (Windows):** double-click **`start-dev.bat`** in
+the repo root. It runs `update-ip.ps1` (detects the current Wi-Fi
+IPv4, reads the backend `PORT` from `backend/.env`, and rewrites
+`EXPO_PUBLIC_API_BASE_URL` in `mobile/.env.local` — creating that file
+from `.env.example` on first run), then opens the backend and Metro
+in two terminals. Use it whenever your DHCP-assigned IP changes;
+the phone just needs the app reloaded once after.
+
 ## OTA updates (Expo Updates)
 
 JavaScript-only changes can be pushed to installed apps without a new
