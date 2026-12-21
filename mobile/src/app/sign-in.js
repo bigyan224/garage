@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
+import * as Linking from 'expo-linking';
 import NetInfo from '@react-native-community/netinfo';
-import { useAuth } from '@clerk/expo';
+import { useAuth, useOAuth } from '@clerk/expo';
 import { useSignIn, useSignUp } from '@clerk/expo/legacy';
 import { router } from 'expo-router';
 import AppButton from '../components/AppButton';
@@ -22,6 +23,7 @@ export default function SignInScreen() {
   const { isLoaded: signInLoaded, signIn, setActive } = useSignIn();
   const { isLoaded: signUpLoaded, signUp, setActive: setActiveUp } = useSignUp();
   const { isLoaded: authLoaded } = useAuth();
+  const { startOAuthFlow } = useOAuth({ strategy: 'oauth_google' });
 
   const [mode, setMode] = useState('sign-in'); // 'sign-in' | 'sign-up'
   const [email, setEmail] = useState('');
@@ -33,6 +35,7 @@ export default function SignInScreen() {
 
   // Second-step verification (new device): Clerk parks the sign-in in
   // needs_first_factor; the email code is only sent after prepare.
+  const [googleBusy, setGoogleBusy] = useState(false);
   const [verifyCode, setVerifyCode] = useState('');
   const [verifySent, setVerifySent] = useState(false);
   const [verifyBusy, setVerifyBusy] = useState(false);
@@ -68,6 +71,29 @@ export default function SignInScreen() {
       return await fn();
     } catch (e) {
       throw new Error(errMsg(e, fallback));
+    }
+  }
+
+  async function handleGoogle() {
+    if (googleBusy) return;
+    setError('');
+    setGoogleBusy(true);
+    try {
+      const redirectUrl = Linking.createURL('/oauth-native-callback', { scheme: 'garage' });
+      const { createdSessionId, setActive: setSessionActive } = await safeCall(
+        () => startOAuthFlow({ redirectUrl }),
+        'Google sign-in failed'
+      );
+      if (createdSessionId) {
+        await safeCall(() => setSessionActive({ session: createdSessionId }), 'Could not activate session');
+        router.back();
+      }
+    } catch (e) {
+      // Dismissing the browser ("cancel") is not an error worth showing.
+      const msg = errMsg(e, 'Google sign-in failed');
+      if (!/cancel/i.test(msg)) setError(msg);
+    } finally {
+      setGoogleBusy(false);
     }
   }
 
@@ -312,6 +338,25 @@ export default function SignInScreen() {
             </>
           ) : (
             <>
+              <Pressable
+                onPress={handleGoogle}
+                disabled={googleBusy}
+                style={({ pressed }) => [styles.googleBtn, pressed && styles.pressed]}
+                accessibilityRole="button"
+                accessibilityLabel="Continue with Google"
+              >
+                <Text style={styles.googleG}>G</Text>
+                <Text style={styles.googleText}>
+                  {googleBusy ? 'Opening Google…' : 'Continue with Google'}
+                </Text>
+              </Pressable>
+
+              <View style={styles.divider}>
+                <View style={styles.dividerLine} />
+                <Text style={styles.dividerText}>or</Text>
+                <View style={styles.dividerLine} />
+              </View>
+
               <TextField
                 label="Email"
                 value={email}
@@ -384,4 +429,23 @@ const styles = StyleSheet.create({
   verifyBox: { marginTop: theme.spacing.md },
   forgotBtn: { alignSelf: 'center', paddingVertical: theme.spacing.sm },
   forgotText: { color: theme.colors.primary, fontSize: theme.fontSize.sm, fontWeight: '700' },
+  googleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: theme.spacing.sm,
+    minHeight: 54,
+    borderRadius: theme.radius,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    backgroundColor: theme.colors.surface,
+    marginBottom: theme.spacing.md,
+    ...theme.shadow,
+  },
+  googleG: { fontSize: 20, fontWeight: '800', color: theme.colors.primary },
+  googleText: { fontSize: theme.fontSize.md, fontWeight: '700', color: theme.colors.text },
+  divider: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm, marginBottom: theme.spacing.md },
+  dividerLine: { flex: 1, height: 1, backgroundColor: theme.colors.border },
+  dividerText: { fontSize: theme.fontSize.sm, color: theme.colors.textMuted, fontWeight: '600' },
+  pressed: { opacity: 0.85 },
 });

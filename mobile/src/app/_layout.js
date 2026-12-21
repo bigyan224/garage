@@ -1,4 +1,9 @@
 import { ClerkProvider, useAuth } from "@clerk/expo";
+import * as WebBrowser from 'expo-web-browser';
+
+// Complete pending OAuth/browser auth sessions (e.g. Google sign-in
+// redirect) at app entry — must run outside any screen component.
+WebBrowser.maybeCompleteAuthSession();
 import { tokenCache } from "@clerk/expo/token-cache";
 import { useEffect } from 'react';
 import { Stack } from 'expo-router';
