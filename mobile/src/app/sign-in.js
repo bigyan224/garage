@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import NetInfo from '@react-native-community/netinfo';
-import { useAuth, useSignIn, useSignUp } from '@clerk/expo/legacy';
+import { useAuth } from '@clerk/expo';
+import { useSignIn, useSignUp } from '@clerk/expo/legacy';
 import { router } from 'expo-router';
 import AppButton from '../components/AppButton';
 import DetailHeader from '../components/DetailHeader';
@@ -56,6 +57,20 @@ export default function SignInScreen() {
     return false;
   }
 
+  // Clerk method calls must never crash the screen ("undefined is not a
+  // function" hid real errors before). Every call goes through here so a
+  // missing/mismatched method surfaces as a readable message instead.
+  async function safeCall(fn, fallback) {
+    if (typeof fn !== 'function') {
+      throw new Error('Sign-in service is unavailable on this device. Force-close and reopen the app, then try again.');
+    }
+    try {
+      return await fn();
+    } catch (e) {
+      throw new Error(errMsg(e, fallback));
+    }
+  }
+
   async function handleSignIn() {
     if (!(await ready())) return;
     setError('');
@@ -63,9 +78,12 @@ export default function SignInScreen() {
     setVerifyCode('');
     setBusy(true);
     try {
-      const attempt = await signIn.create({ identifier: email.trim(), password });
+      const attempt = await safeCall(
+        () => signIn.create({ identifier: email.trim(), password }),
+        'Sign-in failed'
+      );
       if (attempt.status === 'complete') {
-        await setActive({ session: attempt.createdSessionId });
+        await safeCall(() => setActive({ session: attempt.createdSessionId }), 'Could not activate session');
         router.back();
         return;
       }
@@ -73,10 +91,14 @@ export default function SignInScreen() {
         (f) => f.strategy === 'email_code'
       );
       if (attempt.status === 'needs_first_factor' && emailCode) {
-        await signIn.prepareFirstFactor({
-          strategy: 'email_code',
-          emailAddressId: emailCode.emailAddressId,
-        });
+        await safeCall(
+          () =>
+            signIn.prepareFirstFactor({
+              strategy: 'email_code',
+              emailAddressId: emailCode.emailAddressId,
+            }),
+          'Could not send verification code'
+        );
         setVerifySent(true);
         return;
       }
@@ -97,12 +119,16 @@ export default function SignInScreen() {
     setError('');
     setVerifyBusy(true);
     try {
-      const attempt = await signIn.attemptFirstFactor({
-        strategy: 'email_code',
-        code: verifyCode.trim(),
-      });
+      const attempt = await safeCall(
+        () =>
+          signIn.attemptFirstFactor({
+            strategy: 'email_code',
+            code: verifyCode.trim(),
+          }),
+        'Verification failed'
+      );
       if (attempt.status === 'complete') {
-        await setActive({ session: attempt.createdSessionId });
+        await safeCall(() => setActive({ session: attempt.createdSessionId }), 'Could not activate session');
         router.back();
       } else {
         setError('Verification incomplete. Try again.');
@@ -123,7 +149,10 @@ export default function SignInScreen() {
     setError('');
     setResetBusy(true);
     try {
-      await signIn.create({ strategy: 'reset_password_email_code', identifier: email.trim() });
+      await safeCall(
+        () => signIn.create({ strategy: 'reset_password_email_code', identifier: email.trim() }),
+        'Could not send reset code'
+      );
       setCodeSent(true);
     } catch (e) {
       setError(errMsg(e, 'Could not send reset code'));
@@ -141,13 +170,17 @@ export default function SignInScreen() {
     setError('');
     setResetBusy(true);
     try {
-      const attempt = await signIn.attemptFirstFactor({
-        strategy: 'reset_password_email_code',
-        code: resetCode.trim(),
-        password: resetPassword,
-      });
+      const attempt = await safeCall(
+        () =>
+          signIn.attemptFirstFactor({
+            strategy: 'reset_password_email_code',
+            code: resetCode.trim(),
+            password: resetPassword,
+          }),
+        'Password reset failed'
+      );
       if (attempt.status === 'complete') {
-        await setActive({ session: attempt.createdSessionId });
+        await safeCall(() => setActive({ session: attempt.createdSessionId }), 'Could not activate session');
         router.back();
       } else {
         setError('Verification incomplete. Try again.');
@@ -164,8 +197,11 @@ export default function SignInScreen() {
     setError('');
     setBusy(true);
     try {
-      await signUp.create({ emailAddress: email.trim(), password });
-      await signUp.prepareEmailAddressVerification({ strategy: 'email_code' });
+      await safeCall(() => signUp.create({ emailAddress: email.trim(), password }), 'Sign-up failed');
+      await safeCall(
+        () => signUp.prepareEmailAddressVerification({ strategy: 'email_code' }),
+        'Could not send verification code'
+      );
       setVerifying(true);
     } catch (e) {
       setError(errMsg(e, 'Sign-up failed'));
@@ -179,9 +215,12 @@ export default function SignInScreen() {
     setError('');
     setBusy(true);
     try {
-      const attempt = await signUp.attemptEmailAddressVerification({ code: code.trim() });
+      const attempt = await safeCall(
+        () => signUp.attemptEmailAddressVerification({ code: code.trim() }),
+        'Verification failed'
+      );
       if (attempt.status === 'complete') {
-        await setActiveUp({ session: attempt.createdSessionId });
+        await safeCall(() => setActiveUp({ session: attempt.createdSessionId }), 'Could not activate session');
         router.back();
         return;
       }
