@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
-import { useSignIn, useSignUp } from '@clerk/expo';
+import { useSignIn, useSignUp } from '@clerk/expo/legacy';
 import { router } from 'expo-router';
 import AppButton from '../components/AppButton';
 import DetailHeader from '../components/DetailHeader';
@@ -12,9 +12,13 @@ import { theme } from '../theme';
 // Required so OAuth/browser sessions can complete and return to the app.
 WebBrowser.maybeCompleteAuthSession();
 
+function errMsg(e, fallback) {
+  return e?.errors?.[0]?.longMessage || e?.message || fallback;
+}
+
 export default function SignInScreen() {
-  const { signIn, setActive, isLoaded: signInLoaded } = useSignIn();
-  const { signUp, setActive: setActiveUp, isLoaded: signUpLoaded } = useSignUp();
+  const { isLoaded: signInLoaded, signIn, setActive } = useSignIn();
+  const { isLoaded: signUpLoaded, signUp, setActive: setActiveUp } = useSignUp();
 
   const [mode, setMode] = useState('sign-in'); // 'sign-in' | 'sign-up'
   const [email, setEmail] = useState('');
@@ -24,11 +28,14 @@ export default function SignInScreen() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
+  const loaded = signInLoaded && signUpLoaded;
+
   async function handleSignIn() {
+    if (!loaded) return;
     setError('');
     setBusy(true);
     try {
-      const attempt = await signIn.password({ identifier: email.trim(), password });
+      const attempt = await signIn.create({ identifier: email.trim(), password });
       if (attempt.status === 'complete') {
         await setActive({ session: attempt.createdSessionId });
         router.back();
@@ -36,13 +43,14 @@ export default function SignInScreen() {
         setError('Sign-in needs another step. Use "Create account" or check your email.');
       }
     } catch (e) {
-      setError(e?.errors?.[0]?.longMessage || e?.message || 'Sign-in failed');
+      setError(errMsg(e, 'Sign-in failed'));
     } finally {
       setBusy(false);
     }
   }
 
   async function handleSignUpStart() {
+    if (!loaded) return;
     setError('');
     setBusy(true);
     try {
@@ -50,13 +58,14 @@ export default function SignInScreen() {
       await signUp.prepareEmailAddressVerification({ strategy: 'email_code' });
       setVerifying(true);
     } catch (e) {
-      setError(e?.errors?.[0]?.longMessage || e?.message || 'Sign-up failed');
+      setError(errMsg(e, 'Sign-up failed'));
     } finally {
       setBusy(false);
     }
   }
 
   async function handleVerify() {
+    if (!loaded) return;
     setError('');
     setBusy(true);
     try {
@@ -68,7 +77,7 @@ export default function SignInScreen() {
       }
       setError('Verification incomplete. Try again or request a new code.');
     } catch (e) {
-      setError(e?.errors?.[0]?.longMessage || e?.message || 'Verification failed');
+      setError(errMsg(e, 'Verification failed'));
     } finally {
       setBusy(false);
     }
@@ -77,7 +86,7 @@ export default function SignInScreen() {
   return (
     <View style={styles.wrapper}>
       <DetailHeader title="Sign in" />
-      {!signInLoaded || !signUpLoaded ? (
+      {!loaded ? (
         <LoadingState message="Loading sign-in…" />
       ) : (
         <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
@@ -115,7 +124,7 @@ export default function SignInScreen() {
               <TextField
                 label="Password"
                 value={password}
-                onChangeText={setPassword}
+                        onChangeText={setPassword}
                 placeholder="Your password"
                 secureTextEntry
               />
