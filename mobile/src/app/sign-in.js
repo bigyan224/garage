@@ -79,10 +79,18 @@ export default function SignInScreen() {
     if (googleBusy) return;
     setError('');
     setGoogleBusy(true);
+
+    const timeout = new Promise((_, reject) =>
+      setTimeout(
+        () => reject(new Error('Google sign-in timed out. If the browser returned to the app, check Settings — you may already be signed in.')),
+        60000
+      )
+    );
+
     try {
       const redirectUrl = Linking.createURL('/oauth-native-callback', { scheme: 'garage' });
       const { createdSessionId, setActive: setSessionActive } = await safeCall(
-        () => startOAuthFlow({ redirectUrl }),
+        () => Promise.race([startOAuthFlow({ redirectUrl }), timeout]),
         'Google sign-in failed'
       );
       if (createdSessionId) {
