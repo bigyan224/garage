@@ -7,7 +7,6 @@ import { useNetInfo } from '@react-native-community/netinfo';
 import { API_BASE_URL, createGarage, getHealth } from '../api/client';
 import {
   clearLastClerkId,
-  clearLocalData,
   readLastClerkId,
   refreshGarages,
   resetQuarantinedOps,
@@ -130,29 +129,13 @@ export default function SettingsScreen() {
               label="Signed in"
               value={user?.primaryEmailAddress?.emailAddress || user?.fullName || 'Clerk user'}
             />
-            <Text style={styles.helpText}>
-              Signing out erases everything saved on this phone. Server data is kept safe.
-            </Text>
             <AppButton
               title="Sign out"
               variant="secondary"
-              onPress={() =>
-                Alert.alert(
-                  'Sign out and clear this phone?',
-                  'All data saved on this phone (vehicles, bills, pending sync) will be erased. Server data stays safe and will download fresh on your next sign-in.',
-                  [
-                    { text: 'Cancel', style: 'cancel' },
-                    {
-                      text: 'Sign out & clear',
-                      style: 'destructive',
-                      onPress: async () => {
-                        await clearLocalData();
-                        await signOut();
-                      },
-                    },
-                  ]
-                )
-              }
+              onPress={async () => {
+                await clearLastClerkId();
+                await signOut();
+              }}
               style={styles.checkBtn}
             />
           </>
