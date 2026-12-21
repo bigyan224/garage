@@ -7,6 +7,7 @@ import { useAuth, useOAuth } from '@clerk/expo';
 import { useSignIn, useSignUp } from '@clerk/expo/legacy';
 import { router } from 'expo-router';
 import AppButton from '../components/AppButton';
+import GoogleG from '../components/GoogleG';
 import DetailHeader from '../components/DetailHeader';
 import TextField from '../components/TextField';
 import { ErrorBanner, LoadingState } from '../components/StateViews';
@@ -345,7 +346,7 @@ export default function SignInScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Continue with Google"
               >
-                <Text style={styles.googleG}>G</Text>
+                <GoogleG size={20} />
                 <Text style={styles.googleText}>
                   {googleBusy ? 'Opening Google…' : 'Continue with Google'}
                 </Text>
@@ -442,7 +443,6 @@ const styles = StyleSheet.create({
     marginBottom: theme.spacing.md,
     ...theme.shadow,
   },
-  googleG: { fontSize: 20, fontWeight: '800', color: theme.colors.primary },
   googleText: { fontSize: theme.fontSize.md, fontWeight: '700', color: theme.colors.text },
   divider: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm, marginBottom: theme.spacing.md },
   dividerLine: { flex: 1, height: 1, backgroundColor: theme.colors.border },
