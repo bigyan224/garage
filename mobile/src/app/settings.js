@@ -1,7 +1,8 @@
 import { useCallback, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect } from 'expo-router';
+import { useAuth, useUser } from '@clerk/expo';
+import { router, useFocusEffect } from 'expo-router';
 import { useNetInfo } from '@react-native-community/netinfo';
 import { API_BASE_URL, createGarage, getHealth } from '../api/client';
 import {
@@ -27,6 +28,8 @@ function InfoRow({ icon, label, value }) {
 }
 
 export default function SettingsScreen() {
+  const { isLoaded: authLoaded, isSignedIn, signOut } = useAuth();
+  const { user } = useUser();
   const localState = useLocalState();
   const net = useNetInfo();
   const [syncing, setSyncing] = useState(false);
@@ -110,6 +113,37 @@ export default function SettingsScreen() {
     <View style={styles.wrapper}>
       <DetailHeader title="Settings" />
       <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+      <Text style={styles.section}>Account</Text>
+      <View style={styles.card}>
+        {authLoaded && isSignedIn ? (
+          <>
+            <InfoRow
+              icon="person-circle-outline"
+              label="Signed in"
+              value={user?.primaryEmailAddress?.emailAddress || user?.fullName || 'Clerk user'}
+            />
+            <AppButton
+              title="Sign out"
+              variant="secondary"
+              onPress={async () => { await signOut(); }}
+              style={styles.checkBtn}
+            />
+          </>
+        ) : (
+          <>
+            <Text style={styles.helpText}>
+              Not signed in. Your garage data is saved on this phone and syncs locally;
+              sign in to secure it to your account.
+            </Text>
+            <AppButton
+              title="Sign in"
+              onPress={() => router.push('/sign-in')}
+              style={styles.checkBtn}
+            />
+          </>
+        )}
+      </View>
+
       <Text style={styles.section}>Garage</Text>
       <View style={styles.card}>
         <InfoRow

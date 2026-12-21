@@ -9,6 +9,7 @@ const BASE_URL =
 // Sent as x-garage-id on every request; backend falls back to the
 // default garage when absent (pre-auth tenancy).
 let activeGarageId = null;
+let authTokenGetter = null;
 
 export function setActiveGarageId(id) {
   activeGarageId = id || null;
@@ -18,9 +19,22 @@ export function getActiveGarageId() {
   return activeGarageId;
 }
 
+// Registered by the root layout: () => Promise<string|null> Clerk token.
+export function setAuthTokenGetter(fn) {
+  authTokenGetter = fn;
+}
+
 async function request(path, options = {}) {
   const headers = { 'Content-Type': 'application/json' };
   if (activeGarageId) headers['x-garage-id'] = activeGarageId;
+  if (authTokenGetter) {
+    try {
+      const token = await authTokenGetter();
+      if (token) headers.Authorization = `Bearer ${token}`;
+    } catch {
+      // signed out / offline Clerk: header tenant path still works
+    }
+  }
   let res;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 10000);

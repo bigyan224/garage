@@ -1,9 +1,27 @@
+import { ClerkProvider, useAuth } from "@clerk/expo";
+import { tokenCache } from "@clerk/expo/token-cache";
 import { useEffect } from 'react';
 import { Stack } from 'expo-router';
 import * as Updates from 'expo-updates';
 import { StatusBar } from 'expo-status-bar';
 import { theme } from '../theme';
 import { initLocalStore } from '../data/localStore';
+import { setAuthTokenGetter } from '../api/client';
+
+const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY ?? "";
+
+if (!publishableKey) {
+  throw new Error("Missing EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY. Add your key to .env.local.\nRun: 1) clerk auth login  2) clerk link  3) clerk env pull — then restart the dev server.");
+}
+
+function AuthTokenBridge() {
+  const { getToken } = useAuth();
+  useEffect(() => {
+    setAuthTokenGetter(() => getToken());
+    return () => setAuthTokenGetter(null);
+  }, [getToken]);
+  return null;
+}
 
 export default function RootLayout() {
   const updates = Updates.useUpdates();
@@ -20,17 +38,21 @@ export default function RootLayout() {
     initLocalStore().catch(() => {});
   }, []);
   return (
-    <>
-      <StatusBar style="dark" />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.background } }}>
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="vehicles/[id]/index" />
-        <Stack.Screen name="vehicles/[id]/add-service" />
-        <Stack.Screen name="vehicles/[id]/edit-service" />
-        <Stack.Screen name="quick-sale" />
-        <Stack.Screen name="add-expense" />
-        <Stack.Screen name="settings" />
-      </Stack>
-    </>
+    <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
+      <AuthTokenBridge />
+      <>
+        <StatusBar style="dark" />
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.background } }}>
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="vehicles/[id]/index" />
+          <Stack.Screen name="vehicles/[id]/add-service" />
+          <Stack.Screen name="vehicles/[id]/edit-service" />
+          <Stack.Screen name="quick-sale" />
+          <Stack.Screen name="add-expense" />
+          <Stack.Screen name="settings" />
+          <Stack.Screen name="sign-in" />
+        </Stack>
+      </>
+    </ClerkProvider>
   );
 }
