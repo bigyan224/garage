@@ -93,7 +93,10 @@ export default function SignInScreen() {
       // startOAuthFlow resolves with createdSessionId. Requires the
       // Android package registered with Clerk (done) + a build carrying
       // the @clerk/expo plugin intent filter.
-      const redirectUrl = Linking.createURL('/oauth-native-callback', { scheme: 'garage' });
+      // No explicit scheme: Linking.createURL yields exp+garage://… in
+      // Expo Go (which CAN receive the redirect) and garage://… in
+      // built apps. Forcing scheme:'garage' breaks Expo Go OAuth return.
+      const redirectUrl = Linking.createURL('/oauth-native-callback');
       const { createdSessionId, setActive: setSessionActive } = await safeCall(
         () => Promise.race([startOAuthFlow({ redirectUrl }), timeout]),
         'Google sign-in failed'
