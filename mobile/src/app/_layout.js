@@ -6,7 +6,9 @@ import * as Updates from 'expo-updates';
 import { StatusBar } from 'expo-status-bar';
 import { theme } from '../theme';
 import { initLocalStore } from '../data/localStore';
-import { setAuthTokenGetter } from '../api/client';
+import { setAuthTokenGetter, setConnectivityProvider } from '../api/client';
+import { useNetInfo } from '@react-native-community/netinfo';
+import { persistLastClerkId } from '../data/localStore';
 
 const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY ?? "";
 
@@ -15,11 +17,18 @@ if (!publishableKey) {
 }
 
 function AuthTokenBridge() {
-  const { getToken } = useAuth();
+  const { getToken, userId, isLoaded } = useAuth();
+  const net = useNetInfo();
   useEffect(() => {
     setAuthTokenGetter(() => getToken());
     return () => setAuthTokenGetter(null);
   }, [getToken]);
+  useEffect(() => {
+    setConnectivityProvider(() => net.isConnected !== false);
+  }, [net.isConnected]);
+  useEffect(() => {
+    if (isLoaded && userId) persistLastClerkId(userId).catch(() => {});
+  }, [isLoaded, userId]);
   return null;
 }
 

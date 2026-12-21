@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
-import { useSignIn, useSignUp } from '@clerk/expo/legacy';
+import NetInfo from '@react-native-community/netinfo';
+import { useAuth, useSignIn, useSignUp } from '@clerk/expo/legacy';
 import { router } from 'expo-router';
 import AppButton from '../components/AppButton';
 import DetailHeader from '../components/DetailHeader';
@@ -19,6 +20,7 @@ function errMsg(e, fallback) {
 export default function SignInScreen() {
   const { isLoaded: signInLoaded, signIn, setActive } = useSignIn();
   const { isLoaded: signUpLoaded, signUp, setActive: setActiveUp } = useSignUp();
+  const { isLoaded: authLoaded } = useAuth();
 
   const [mode, setMode] = useState('sign-in'); // 'sign-in' | 'sign-up'
   const [email, setEmail] = useState('');
@@ -28,20 +30,57 @@ export default function SignInScreen() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const loaded = signInLoaded && signUpLoaded;
+  // Second-step verification (new device): Clerk parks the sign-in in
+  // needs_first_factor; the email code is only sent after prepare.
+  const [verifyCode, setVerifyCode] = useState('');
+  const [verifySent, setVerifySent] = useState(false);
+  const [verifyBusy, setVerifyBusy] = useState(false);
+
+  // Forgot password: email -> code -> new password.
+  const [resetMode, setResetMode] = useState(false);
+  const [resetCode, setResetCode] = useState('');
+  const [resetPassword, setResetPassword] = useState('');
+  const [codeSent, setCodeSent] = useState(false);
+  const [resetBusy, setResetBusy] = useState(false);
+
+  const loaded = signInLoaded && signUpLoaded && authLoaded;
+
+  async function ready() {
+    if (loaded && signIn && signUp && setActive && setActiveUp) return true;
+    const net = await NetInfo.fetch().catch(() => null);
+    setError(
+      net && net.isConnected === false
+        ? 'You are offline — connect to the internet to sign in. Records on this phone stay available.'
+        : 'Sign-in is still starting. Wait a moment and try again.'
+    );
+    return false;
+  }
 
   async function handleSignIn() {
-    if (!loaded) return;
+    if (!(await ready())) return;
     setError('');
+    setVerifySent(false);
+    setVerifyCode('');
     setBusy(true);
     try {
       const attempt = await signIn.create({ identifier: email.trim(), password });
       if (attempt.status === 'complete') {
         await setActive({ session: attempt.createdSessionId });
         router.back();
-      } else {
-        setError('Sign-in needs another step. Use "Create account" or check your email.');
+        return;
       }
+      const emailCode = (attempt.supportedFirstFactors || []).find(
+        (f) => f.strategy === 'email_code'
+      );
+      if (attempt.status === 'needs_first_factor' && emailCode) {
+        await signIn.prepareFirstFactor({
+          strategy: 'email_code',
+          emailAddressId: emailCode.emailAddressId,
+        });
+        setVerifySent(true);
+        return;
+      }
+      setError('Sign-in needs another step. Use "Create account" or check your email.');
     } catch (e) {
       setError(errMsg(e, 'Sign-in failed'));
     } finally {
@@ -49,8 +88,79 @@ export default function SignInScreen() {
     }
   }
 
+  async function handleVerifySignIn() {
+    if (!(await ready())) return;
+    if (!verifyCode.trim()) {
+      setError('Enter the code from your email.');
+      return;
+    }
+    setError('');
+    setVerifyBusy(true);
+    try {
+      const attempt = await signIn.attemptFirstFactor({
+        strategy: 'email_code',
+        code: verifyCode.trim(),
+      });
+      if (attempt.status === 'complete') {
+        await setActive({ session: attempt.createdSessionId });
+        router.back();
+      } else {
+        setError('Verification incomplete. Try again.');
+      }
+    } catch (e) {
+      setError(errMsg(e, 'Verification failed'));
+    } finally {
+      setVerifyBusy(false);
+    }
+  }
+
+  async function handleSendResetCode() {
+    if (!(await ready())) return;
+    if (!email.trim()) {
+      setError('Enter your email first.');
+      return;
+    }
+    setError('');
+    setResetBusy(true);
+    try {
+      await signIn.create({ strategy: 'reset_password_email_code', identifier: email.trim() });
+      setCodeSent(true);
+    } catch (e) {
+      setError(errMsg(e, 'Could not send reset code'));
+    } finally {
+      setResetBusy(false);
+    }
+  }
+
+  async function handleResetPassword() {
+    if (!(await ready())) return;
+    if (!resetCode.trim() || resetPassword.length < 8) {
+      setError('Enter the code and a new password (8+ characters).');
+      return;
+    }
+    setError('');
+    setResetBusy(true);
+    try {
+      const attempt = await signIn.attemptFirstFactor({
+        strategy: 'reset_password_email_code',
+        code: resetCode.trim(),
+        password: resetPassword,
+      });
+      if (attempt.status === 'complete') {
+        await setActive({ session: attempt.createdSessionId });
+        router.back();
+      } else {
+        setError('Verification incomplete. Try again.');
+      }
+    } catch (e) {
+      setError(errMsg(e, 'Password reset failed'));
+    } finally {
+      setResetBusy(false);
+    }
+  }
+
   async function handleSignUpStart() {
-    if (!loaded) return;
+    if (!(await ready())) return;
     setError('');
     setBusy(true);
     try {
@@ -65,7 +175,7 @@ export default function SignInScreen() {
   }
 
   async function handleVerify() {
-    if (!loaded) return;
+    if (!(await ready())) return;
     setError('');
     setBusy(true);
     try {
@@ -99,7 +209,57 @@ export default function SignInScreen() {
           {/* Required container for legacy bot protection on web; harmless on native. */}
           <View nativeID="clerk-captcha" />
 
-          {verifying ? (
+          {resetMode ? (
+            <>
+              <Text style={styles.cardTitle}>Reset password</Text>
+              <Text style={styles.sub}>
+                {codeSent
+                  ? `We emailed a reset code to ${email.trim()}.`
+                  : 'Enter your email, tap Send code, then set a new password.'}
+              </Text>
+              <TextField
+                label="Email"
+                value={email}
+                onChangeText={setEmail}
+                placeholder="you@garage.com"
+                autoCapitalize="none"
+                keyboardType="email-address"
+              />
+              {!codeSent ? (
+                <AppButton title="Send reset code" onPress={handleSendResetCode} loading={resetBusy} />
+              ) : (
+                <>
+                  <TextField
+                    label="Reset code"
+                    value={resetCode}
+                    onChangeText={setResetCode}
+                    keyboardType="number-pad"
+                    placeholder="123456"
+                  />
+                  <TextField
+                    label="New password"
+                    value={resetPassword}
+                    onChangeText={setResetPassword}
+                    placeholder="New password (8+ characters)"
+                    secureTextEntry
+                  />
+                  <AppButton title="Set new password" onPress={handleResetPassword} loading={resetBusy} />
+                </>
+              )}
+              <AppButton
+                title="Back to sign in"
+                variant="secondary"
+                onPress={() => {
+                  setResetMode(false);
+                  setCodeSent(false);
+                  setResetCode('');
+                  setResetPassword('');
+                  setError('');
+                }}
+                style={styles.switchBtn}
+              />
+            </>
+          ) : verifying ? (
             <>
               <TextField
                 label="Verification code"
@@ -124,13 +284,31 @@ export default function SignInScreen() {
               <TextField
                 label="Password"
                 value={password}
-                        onChangeText={setPassword}
+                onChangeText={setPassword}
                 placeholder="Your password"
                 secureTextEntry
               />
+              {verifySent && (
+                <View style={styles.verifyBox}>
+                  <Text style={styles.sub}>
+                    We emailed a verification code to {email.trim() || 'you'}.
+                  </Text>
+                  <TextField
+                    label="Email code"
+                    value={verifyCode}
+                    onChangeText={setVerifyCode}
+                    keyboardType="number-pad"
+                    placeholder="123456"
+                  />
+                  <AppButton title="Verify sign-in" onPress={handleVerifySignIn} loading={verifyBusy} />
+                </View>
+              )}
               {mode === 'sign-in' ? (
                 <>
                   <AppButton title="Sign in" onPress={handleSignIn} loading={busy} />
+                  <Pressable onPress={() => { setResetMode(true); setError(''); }} style={styles.forgotBtn}>
+                    <Text style={styles.forgotText}>Forgot password?</Text>
+                  </Pressable>
                   <AppButton
                     title="Create account instead"
                     variant="secondary"
@@ -163,4 +341,8 @@ const styles = StyleSheet.create({
   title: { fontSize: theme.fontSize.xxl, fontWeight: '800', color: theme.colors.text },
   sub: { fontSize: theme.fontSize.md, color: theme.colors.textMuted, marginTop: 4, marginBottom: theme.spacing.md },
   switchBtn: { marginTop: theme.spacing.sm },
+  cardTitle: { fontSize: theme.fontSize.xl, fontWeight: '800', color: theme.colors.text, marginBottom: theme.spacing.xs },
+  verifyBox: { marginTop: theme.spacing.md },
+  forgotBtn: { alignSelf: 'center', paddingVertical: theme.spacing.sm },
+  forgotText: { color: theme.colors.primary, fontSize: theme.fontSize.sm, fontWeight: '700' },
 });

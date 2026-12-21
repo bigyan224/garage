@@ -24,12 +24,36 @@ export function setAuthTokenGetter(fn) {
   authTokenGetter = fn;
 }
 
+let connectivityProvider = null;
+
+export function setConnectivityProvider(fn) {
+  connectivityProvider = fn;
+}
+
+// store-pos pattern: offline, cap the token fetch so sync fast-fails
+// without burning timeouts; online, wait for the real token (a slow
+// token must delay the request, never strip credentials into a 401).
+async function resolveAuthToken() {
+  if (!authTokenGetter) return null;
+  const offline = connectivityProvider ? connectivityProvider() === false : false;
+  if (offline) {
+    return Promise.race([
+      Promise.resolve().then(() => authTokenGetter()),
+      new Promise((resolve) => setTimeout(() => resolve(null), 4000)),
+    ]).catch(() => null);
+  }
+  return Promise.race([
+    Promise.resolve().then(() => authTokenGetter()),
+    new Promise((_, reject) => setTimeout(() => reject(new Error('token timeout')), 15000)),
+  ]).catch(() => null);
+}
+
 async function request(path, options = {}) {
   const headers = { 'Content-Type': 'application/json' };
   if (activeGarageId) headers['x-garage-id'] = activeGarageId;
   if (authTokenGetter) {
     try {
-      const token = await authTokenGetter();
+      const token = await resolveAuthToken();
       if (token) headers.Authorization = `Bearer ${token}`;
     } catch {
       // signed out / offline Clerk: header tenant path still works

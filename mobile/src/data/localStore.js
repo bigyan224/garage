@@ -52,6 +52,38 @@ export function getLocalState() {
   return state;
 }
 
+// Offline boot memory (from store-pos): who last signed in on this phone,
+// kept outside sync state so it survives garage switches. Clerk's live
+// state needs the network; this lets the app boot signed-in offline
+// instead of spinnering on isLoaded or treating passive expiry as sign-out.
+const LAST_CLERK_KEY = 'garage.lastClerkId';
+let lastClerkIdCache = null;
+
+export async function readLastClerkId() {
+  if (lastClerkIdCache) return lastClerkIdCache;
+  try {
+    lastClerkIdCache = await AsyncStorage.getItem(LAST_CLERK_KEY);
+  } catch {
+    lastClerkIdCache = null;
+  }
+  return lastClerkIdCache;
+}
+
+export async function persistLastClerkId(clerkId) {
+  if (!clerkId) return;
+  lastClerkIdCache = clerkId;
+  try {
+    await AsyncStorage.setItem(LAST_CLERK_KEY, clerkId);
+  } catch {}
+}
+
+export async function clearLastClerkId() {
+  lastClerkIdCache = null;
+  try {
+    await AsyncStorage.removeItem(LAST_CLERK_KEY);
+  } catch {}
+}
+
 export function isStoreLoaded() {
   return loaded;
 }

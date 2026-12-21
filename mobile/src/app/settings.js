@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth, useUser } from '@clerk/expo';
@@ -6,6 +6,8 @@ import { router, useFocusEffect } from 'expo-router';
 import { useNetInfo } from '@react-native-community/netinfo';
 import { API_BASE_URL, createGarage, getHealth } from '../api/client';
 import {
+  clearLastClerkId,
+  readLastClerkId,
   refreshGarages,
   resetQuarantinedOps,
   switchGarage,
@@ -30,6 +32,11 @@ function InfoRow({ icon, label, value }) {
 export default function SettingsScreen() {
   const { isLoaded: authLoaded, isSignedIn, signOut } = useAuth();
   const { user } = useUser();
+  const [offlineClerkId, setOfflineClerkId] = useState(null);
+
+  useEffect(() => {
+    readLastClerkId().then(setOfflineClerkId).catch(() => {});
+  }, []);
   const localState = useLocalState();
   const net = useNetInfo();
   const [syncing, setSyncing] = useState(false);
@@ -125,9 +132,24 @@ export default function SettingsScreen() {
             <AppButton
               title="Sign out"
               variant="secondary"
-              onPress={async () => { await signOut(); }}
+              onPress={async () => {
+                await clearLastClerkId();
+                await signOut();
+              }}
               style={styles.checkBtn}
             />
+          </>
+        ) : offlineClerkId ? (
+          <>
+            <InfoRow
+              icon="person-circle-outline"
+              label="Account"
+              value="Signed in on this phone (offline)"
+            />
+            <Text style={styles.helpText}>
+              Clerk could not be reached just now. Your garage data is saved on this phone
+              and will sync when you reconnect — nothing is lost.
+            </Text>
           </>
         ) : (
           <>
