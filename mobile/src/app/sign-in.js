@@ -3,7 +3,8 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import * as Linking from 'expo-linking';
 import NetInfo from '@react-native-community/netinfo';
-import { useAuth, useOAuth } from '@clerk/expo';
+import { useAuth } from '@clerk/expo';
+import { useHostedAuth } from '@clerk/expo/hosted-auth';
 import { useSignIn, useSignUp } from '@clerk/expo/legacy';
 import { router } from 'expo-router';
 import AppButton from '../components/AppButton';
@@ -24,7 +25,7 @@ export default function SignInScreen() {
   const { isLoaded: signInLoaded, signIn, setActive } = useSignIn();
   const { isLoaded: signUpLoaded, signUp, setActive: setActiveUp } = useSignUp();
   const { isLoaded: authLoaded } = useAuth();
-  const { startOAuthFlow } = useOAuth({ strategy: 'oauth_google' });
+  const { startHostedAuth } = useHostedAuth();
 
   const [mode, setMode] = useState('sign-in'); // 'sign-in' | 'sign-up'
   const [email, setEmail] = useState('');
@@ -82,19 +83,28 @@ export default function SignInScreen() {
 
     const timeout = new Promise((_, reject) =>
       setTimeout(
-        () => reject(new Error('Google sign-in timed out. If the browser returned to the app, check Settings — you may already be signed in.')),
+        () => reject(new Error('Google sign-in timed out. Check Settings — you may already be signed in.')),
         60000
       )
     );
 
     try {
+      // Hosted auth + explicit redirect handled by our app: the SDK docs
+      // warn the default Android redirect (clerk://<package>.hosted-callback)
+      // hangs in Expo Go because its intent filter only exists in rebuilt
+      // native projects. A custom redirectUrl our catch-all route handles
+      // completes the flow in Expo Go too; hosted auth activates the
+      // session itself, so no manual setActive is needed.
       const redirectUrl = Linking.createURL('/oauth-native-callback', { scheme: 'garage' });
-      const { createdSessionId, setActive: setSessionActive } = await safeCall(
-        () => Promise.race([startOAuthFlow({ redirectUrl }), timeout]),
+      const result = await safeCall(
+        () =>
+          Promise.race([
+            startHostedAuth({ redirectUrl, mode: 'sign-in' }),
+            timeout,
+          ]),
         'Google sign-in failed'
       );
-      if (createdSessionId) {
-        await safeCall(() => setSessionActive({ session: createdSessionId }), 'Could not activate session');
+      if (result?.createdSessionId) {
         router.back();
       }
     } catch (e) {
