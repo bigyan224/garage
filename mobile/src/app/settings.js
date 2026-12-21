@@ -129,6 +129,11 @@ export default function SettingsScreen() {
               label="Signed in"
               value={user?.primaryEmailAddress?.emailAddress || user?.fullName || 'Clerk user'}
             />
+            <InfoRow
+              icon="folder-outline"
+              label="On this phone"
+              value="This account's data"
+            />
             <AppButton
               title="Sign out"
               variant="secondary"
@@ -146,6 +151,11 @@ export default function SettingsScreen() {
               label="Account"
               value="Signed in on this phone (offline)"
             />
+            <InfoRow
+              icon="folder-outline"
+              label="On this phone"
+              value="Last account's data"
+            />
             <Text style={styles.helpText}>
               Clerk could not be reached just now. Your garage data is saved on this phone
               and will sync when you reconnect — nothing is lost.
@@ -153,9 +163,14 @@ export default function SettingsScreen() {
           </>
         ) : (
           <>
+            <InfoRow
+              icon="folder-outline"
+              label="On this phone"
+              value="Device data (signed-out)"
+            />
             <Text style={styles.helpText}>
-              Not signed in. Your garage data is saved on this phone and syncs locally;
-              sign in to secure it to your account.
+              Not signed in. You are seeing device-saved data. Sign in to see that
+              account&apos;s garage data instead — the two never mix.
             </Text>
             <AppButton
               title="Sign in"

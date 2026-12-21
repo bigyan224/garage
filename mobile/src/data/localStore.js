@@ -29,7 +29,63 @@ const emptyState = () => ({
 let state = emptyState();
 let loaded = false;
 let syncPromise = null;
+let activeAccountKey = null;
 const listeners = new Set();
+
+// Per-account partitions (store-pos pattern): each signed-in account gets
+// its own local database + pending queue, keyed by Clerk user id. The
+// signed-out/device partition is key '__device__'. Switching accounts
+// swaps partitions wholesale — account 1's unsynced work can never leak
+// into account 2's data or sync payloads.
+const DEVICE_ACCOUNT = '__device__';
+
+function storageKeyFor(accountKey) {
+  return `garage.local.${accountKey}.v1`;
+}
+
+function snapshotOf(accountKey, s) {
+  return {
+    accountKey,
+    savedAt: new Date().toISOString(),
+    customers: s.customers,
+    vehicles: s.vehicles,
+    services: s.services,
+    sales: s.sales,
+    expenses: s.expenses,
+    pendingOps: s.pendingOps,
+    garageId: s.activeGarageId,
+    garages: s.garages,
+    lastSyncedAt: s.lastSyncedAt,
+  };
+}
+
+async function savePartition(accountKey, s) {
+  try {
+    await AsyncStorage.setItem(storageKeyFor(accountKey), JSON.stringify(snapshotOf(accountKey, s)));
+  } catch {}
+}
+
+async function loadPartition(accountKey) {
+  try {
+    const raw = await AsyncStorage.getItem(storageKeyFor(accountKey));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return {
+      garages: parsed.garages || [],
+      activeGarageId: parsed.garageId || null,
+      customers: parsed.customers || [],
+      vehicles: parsed.vehicles || [],
+      services: parsed.services || [],
+      sales: parsed.sales || [],
+      expenses: parsed.expenses || [],
+      pendingOps: parsed.pendingOps || [],
+      lastSyncedAt: parsed.lastSyncedAt || null,
+      lastSyncError: null,
+    };
+  } catch {
+    return null;
+  }
+}
 
 function genId(prefix) {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
@@ -40,11 +96,11 @@ function notify() {
 }
 
 async function persist() {
-  try {
-    await AsyncStorage.setItem(KEY, JSON.stringify(state));
-  } catch {
-    // storage full/corrupt: keep in-memory state, sync will surface errors
+  if (!activeAccountKey) {
+    notify();
+    return;
   }
+  await savePartition(activeAccountKey, state);
   notify();
 }
 
@@ -113,12 +169,29 @@ let initializing = false;
 export async function initLocalStore() {
   if (loaded || initializing) return state;
   initializing = true;
+  // One-time migration: old single-partition data becomes the device partition.
   try {
-    const raw = await AsyncStorage.getItem(KEY);
-    if (raw) state = { ...emptyState(), ...JSON.parse(raw) };
-  } catch {
-    state = emptyState();
-  }
+    const legacy = await AsyncStorage.getItem(KEY);
+    if (legacy) {
+      const parsed = JSON.parse(legacy);
+      const migrated = {
+        garages: parsed.garages || [],
+        activeGarageId: parsed.activeGarageId || null,
+        customers: parsed.customers || [],
+        vehicles: parsed.vehicles || [],
+        services: parsed.services || [],
+        sales: parsed.sales || [],
+        expenses: parsed.expenses || [],
+        pendingOps: parsed.pendingOps || [],
+        lastSyncedAt: parsed.lastSyncedAt || null,
+        lastSyncError: null,
+      };
+      await savePartition(DEVICE_ACCOUNT, migrated);
+      await AsyncStorage.removeItem(KEY);
+    }
+  } catch {}
+  activeAccountKey = DEVICE_ACCOUNT;
+  state = (await loadPartition(DEVICE_ACCOUNT)) || emptyState();
   loaded = true;
   api.setActiveGarageId(state.activeGarageId || null);
   notify();
@@ -147,6 +220,33 @@ function serviceTotalOf(s) {
 
 function saleTotalOf(s) {
   return Math.round((Number(s.quantity) || 0) * (Number(s.unitPrice) || 0) * 100) / 100;
+}
+
+// ---------- account partitions (store-pos pattern) ----------
+
+// Switch the active local partition to `accountKey` (Clerk user id, or
+// '__device__' when signed out). The previous partition is persisted
+// as-is — including its pending queue — and restored untouched when
+// that account signs back in. Returns the newly active partition.
+export async function activateAccount(accountKey) {
+  const key = accountKey || DEVICE_ACCOUNT;
+  if (key === activeAccountKey) return state;
+  if (activeAccountKey) await savePartition(activeAccountKey, state);
+  activeAccountKey = key;
+  needsFreshPull = true;
+  state = (await loadPartition(key)) || emptyState();
+  api.setActiveGarageId(state.activeGarageId || null);
+  notify();
+  bootstrapGarages().catch(() => {});
+  return state;
+}
+
+export function getActiveAccountKey() {
+  return activeAccountKey;
+}
+
+export function isDevicePartition() {
+  return activeAccountKey === DEVICE_ACCOUNT;
 }
 
 // ---------- garage (tenant) selection ----------
