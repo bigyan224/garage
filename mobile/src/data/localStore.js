@@ -84,6 +84,27 @@ export async function clearLastClerkId() {
   } catch {}
 }
 
+// Explicit sign-out wipe (user-requested): removes ALL local garage data
+// + pending queue + stored garage selection, so the next sign-in starts
+// from a clean slate. Passive session expiry never calls this — only the
+// Sign out button does. After the wipe the app does NOT re-pull: signed-
+// out, the clean slate must stay empty until the user signs in again
+// (bootstrapGarages on next launch re-adopts the garage + pulls fresh).
+export async function clearLocalData() {
+  state = emptyState();
+  try {
+    retryAttempt = 0;
+    if (retryTimer) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+    await AsyncStorage.removeItem(KEY);
+    await clearLastClerkId();
+  } catch {}
+  api.setActiveGarageId(null);
+  notify();
+}
+
 export function isStoreLoaded() {
   return loaded;
 }
