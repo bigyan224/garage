@@ -30,9 +30,10 @@ export function setConnectivityProvider(fn) {
   connectivityProvider = fn;
 }
 
-// store-pos pattern: offline, cap the token fetch so sync fast-fails
-// without burning timeouts; online, wait for the real token (a slow
-// token must delay the request, never strip credentials into a 401).
+// store-pos pattern (api.js authHeaders): offline, cap the token fetch
+// at 4s so sync fast-fails; online, wait up to 15s for the REAL token.
+// A slow token must delay the request, never strip credentials into a
+// 401 that looks exactly like a dead session (seen live in store-pos).
 async function resolveAuthToken() {
   if (!authTokenGetter) return null;
   const offline = connectivityProvider ? connectivityProvider() === false : false;
@@ -42,10 +43,14 @@ async function resolveAuthToken() {
       new Promise((resolve) => setTimeout(() => resolve(null), 4000)),
     ]).catch(() => null);
   }
-  return Promise.race([
-    Promise.resolve().then(() => authTokenGetter()),
-    new Promise((_, reject) => setTimeout(() => reject(new Error('token timeout')), 15000)),
-  ]).catch(() => null);
+  try {
+    return await Promise.race([
+      Promise.resolve().then(() => authTokenGetter()),
+      new Promise((resolve) => setTimeout(() => resolve(null), 15000)),
+    ]);
+  } catch {
+    return null;
+  }
 }
 
 async function request(path, options = {}) {

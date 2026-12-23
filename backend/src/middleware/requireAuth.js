@@ -1,9 +1,12 @@
-const { clerkMiddleware, clerkClient, getAuth } = require('@clerk/express');
+const { clerkMiddleware, getAuth } = require('@clerk/express');
 const ApiError = require('../utils/ApiError');
-const User = require('../models/User');
-const { ensureDefaultGarage, getOrCreateGarageForUser } = require('../services/garageService');
+const { getOrProvisionUser } = require('../services/authService');
 
-const clerkAuth = clerkMiddleware();
+// clockSkewInMs: phone clocks commonly drift 30-120s; Clerk's default 5s
+// tolerance turns that into permanent 401s. 2 minutes of leeway is
+// standard practice and does not weaken auth (tokens live ~60s).
+// (Adopted from store-pos auth middleware, which documented this live.)
+const clerkAuth = clerkMiddleware({ clockSkewInMs: 2 * 60 * 1000 });
 const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 // Auth + tenant resolution. Rules (fail-safe by design):
@@ -45,59 +48,10 @@ async function requireAuth(req, res, next) {
     }
 
     try {
-      let user = await User.findOne({ clerkId: auth.userId });
-      if (!user) {
-        // First sign-in: every account gets its OWN unique garage.
-        // The legacy default garage is claimed ONLY by the account
-        // whose clerkId matches DEFAULT_GARAGE_OWNER_ID — everyone
-        // else starts empty, so data can never leak between accounts.
-        // Garage identity is the unique ownerClerkId, never the name:
-        // two users may both have a garage called "My Garage".
-        const claimed = process.env.DEFAULT_GARAGE_OWNER_ID === auth.userId;
-        let email = '';
-        let name = '';
-        try {
-          const clerkUser = await clerkClient().users.getUser(auth.userId);
-          email = clerkUser?.primaryEmailAddress?.emailAddress || '';
-          name = clerkUser?.fullName || '';
-        } catch {
-          // Non-fatal: fall back to a generic garage name.
-        }
-        const garage = claimed
-          ? await ensureDefaultGarage()
-          : await getOrCreateGarageForUser(auth.userId, { email, name });
-        user = await User.create({
-          clerkId: auth.userId,
-          email,
-          name,
-          garageId: garage._id,
-          role: 'owner',
-        });
-      }
-      // Self-heal users provisioned before ownerClerkId existed (their
-      // garage has no owner yet, so /auth/me returned garage:null and
-      // the mobile rename UI dead-ended on "…"). Claiming is safe: the
-      // indexed unique ownerClerkId makes double-claims impossible,
-      // and migration here never overwrites an existing owner.
-      let garage = await Garage.findById(user.garageId);
-      if (!garage) {
-        garage = await getOrCreateGarageForUser(auth.userId, {
-          email: user.email,
-          name: user.name,
-        });
-        user.garageId = garage._id;
-        await user.save();
-      } else if (!garage.ownerClerkId) {
-        try {
-          await Garage.updateOne(
-            { _id: garage._id, ownerClerkId: { $exists: false } },
-            { $set: { ownerClerkId: auth.userId } }
-          );
-          garage.ownerClerkId = auth.userId;
-        } catch {
-          // Lost a claim race: the (single) owner is authoritative.
-        }
-      }
+      // Provision-or-fetch (idempotent): first signed-in request creates
+      // the DB user (by Clerk id) + their unique garage; later requests
+      // just load them. Self-heals pre-provisioning accounts too.
+      const { user, garage } = await getOrProvisionUser(auth.userId);
       req.user = user;
       req.garageId = user.garageId; // token mapping wins; header ignored
       req.garage = garage;

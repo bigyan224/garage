@@ -1,16 +1,58 @@
+const { clerkClient } = require('@clerk/express');
 const User = require('../models/User');
 const Garage = require('../models/Garage');
-const ApiError = require('../utils/ApiError');
-const { ensureDefaultGarage } = require('./garageService');
+const { ensureDefaultGarage, getOrCreateGarageForUser } = require('./garageService');
 
-// GET /auth/me: the signed-in user + their garage (created on first call
-// by requireAuth). Garage switches in the mobile app go through Garage
-// endpoints, not this.
-async function getMe(userId) {
-  const user = await User.findOne({ clerkId: userId });
-  if (!user) throw new ApiError(404, 'User profile not found');
-  const garage = await Garage.findById(user.garageId);
+// GET /auth/me: the signed-in user + their garage. Provisions on first
+// call (store-pos ensureDefaultShop pattern): safe on every request —
+// finds or creates the DB user (by Clerk id) and their unique garage.
+async function getOrProvisionUser(clerkId) {
+  let user = await User.findOne({ clerkId });
+  if (user) {
+    let garage = await Garage.findById(user.garageId);
+    if (!garage) {
+      garage = await getOrCreateGarageForUser(clerkId, { email: user.email, name: user.name });
+      user.garageId = garage._id;
+      await user.save();
+    } else if (!garage.ownerClerkId) {
+      try {
+        await Garage.updateOne(
+          { _id: garage._id, ownerClerkId: { $exists: false } },
+          { $set: { ownerClerkId: clerkId } }
+        );
+        garage.ownerClerkId = clerkId;
+      } catch {}
+    }
+    return { user, garage };
+  }
+
+  let email = '';
+  let name = '';
+  try {
+    const clerkUser = await clerkClient().users.getUser(clerkId);
+    email = clerkUser?.primaryEmailAddress?.emailAddress || '';
+    name = clerkUser?.fullName || '';
+  } catch {}
+
+  const claimed = process.env.DEFAULT_GARAGE_OWNER_ID === clerkId;
+  const garage = claimed
+    ? await ensureDefaultGarage()
+    : await getOrCreateGarageForUser(clerkId, { email, name });
+
+  try {
+    user = await User.create({ clerkId, email, name, garageId: garage._id, role: 'owner' });
+  } catch (err) {
+    if (err.code === 11000) {
+      user = await User.findOne({ clerkId });
+      if (user) return { user, garage: await Garage.findById(user.garageId) };
+    }
+    throw err;
+  }
   return { user, garage };
 }
 
-module.exports = { getMe };
+async function getMe(userId) {
+  return getOrProvisionUser(userId);
+}
+
+module.exports = { getMe, getOrProvisionUser };
