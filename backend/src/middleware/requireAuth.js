@@ -74,8 +74,33 @@ async function requireAuth(req, res, next) {
           role: 'owner',
         });
       }
+      // Self-heal users provisioned before ownerClerkId existed (their
+      // garage has no owner yet, so /auth/me returned garage:null and
+      // the mobile rename UI dead-ended on "…"). Claiming is safe: the
+      // indexed unique ownerClerkId makes double-claims impossible,
+      // and migration here never overwrites an existing owner.
+      let garage = await Garage.findById(user.garageId);
+      if (!garage) {
+        garage = await getOrCreateGarageForUser(auth.userId, {
+          email: user.email,
+          name: user.name,
+        });
+        user.garageId = garage._id;
+        await user.save();
+      } else if (!garage.ownerClerkId) {
+        try {
+          await Garage.updateOne(
+            { _id: garage._id, ownerClerkId: { $exists: false } },
+            { $set: { ownerClerkId: auth.userId } }
+          );
+          garage.ownerClerkId = auth.userId;
+        } catch {
+          // Lost a claim race: the (single) owner is authoritative.
+        }
+      }
       req.user = user;
       req.garageId = user.garageId; // token mapping wins; header ignored
+      req.garage = garage;
       return next();
     } catch (e) {
       return next(e);
