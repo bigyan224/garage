@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { createVehicleRegistration } from '../../data/localStore';
+import { isNepalMobile } from '../../utils/phone';
 import AppButton from '../../components/AppButton';
 import NepaliPlate from '../../components/NepaliPlate';
 import TextField from '../../components/TextField';
@@ -51,9 +52,8 @@ export default function RegisterVehicleScreen() {
     setError('');
     if (!registrationNumber.trim()) return setError('Number plate is required.');
     if (customerName.trim().length < 2) return setError('Customer name is required.');
-    const digits = phone.replace(/[^\d]/g, '');
-    if (!/(98\d{8}|97798\d{8}|\+97798\d{8})$/.test(phone.replace(/[\s-]/g, '')) && digits.length < 10) {
-      return setError('Enter a valid Nepal mobile number (98XXXXXXXX).');
+    if (!isNepalMobile(phone)) {
+      return setError('Enter a valid Nepal mobile number: exactly 10 digits starting with 96, 97, or 98 (with or without +977).');
     }
 
     setSaving(true);
@@ -171,7 +171,7 @@ export default function RegisterVehicleScreen() {
         <TextField label="Customer name" value={customerName} onChangeText={setCustomerName} placeholder="Full name" />
         <TextField
           label="Mobile number"
-          hint="98XXXXXXXX — if this customer already exists, their record is reused."
+          hint="96/97/98 + 8 digits — if this customer already exists, their record is reused."
           value={phone}
           onChangeText={setPhone}
           keyboardType="phone-pad"

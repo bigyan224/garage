@@ -19,7 +19,9 @@ const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 //    signed-out client synced device work into the default garage.
 //  - No secret key configured (legacy tests) -> header/default tenancy.
 async function requireAuth(req, res, next) {
-  if (req.path === '/health' || req.path.startsWith('/health')) return next();
+  // This middleware is mounted at the app root, so req.path is the full
+  // path (/api/v1/health), not the router-local path (/).
+  if (req.path === '/api/v1/health' || req.path.startsWith('/api/v1/health/')) return next();
 
   const hasSecret = Boolean(process.env.CLERK_SECRET_KEY);
   if (!hasSecret) return next();

@@ -21,18 +21,19 @@ function errMsg(e, fallback) {
 }
 
 export default function SignInScreen() {
-  const { isSignedIn } = useAuth();
+  const { isLoaded: authLoaded, isSignedIn } = useAuth();
   const { isLoaded: signInLoaded, signIn, setActive } = useSignIn();
 
-  // Any successful auth (password, code, or Google) lands here: leave
-  // the sign-in screen immediately instead of stranding the user on it.
+  // Single post-login navigation owner. Once Clerk reports signed-in,
+  // leave sign-in exactly once. Individual handlers must NOT also call
+  // router.back(): OAuth redirects, setActive, and back navigation can
+  // race and land the user back on this screen.
   useEffect(() => {
-    if (isSignedIn) {
+    if (authLoaded && isSignedIn) {
       router.replace('/');
     }
-  }, [isSignedIn]);
+  }, [authLoaded, isSignedIn]);
   const { isLoaded: signUpLoaded, signUp, setActive: setActiveUp } = useSignUp();
-  const { isLoaded: authLoaded } = useAuth();
   const { startOAuthFlow } = useOAuth({ strategy: 'oauth_google' });
 
   const [mode, setMode] = useState('sign-in'); // 'sign-in' | 'sign-up'
@@ -112,7 +113,7 @@ export default function SignInScreen() {
       );
       if (createdSessionId) {
         await safeCall(() => setSessionActive({ session: createdSessionId }), 'Could not activate session');
-        router.back();
+        // Navigation is handled by the isSignedIn effect above.
       }
     } catch (e) {
       // Dismissing the browser ("cancel") is not an error worth showing.
@@ -136,7 +137,6 @@ export default function SignInScreen() {
       );
       if (attempt.status === 'complete') {
         await safeCall(() => setActive({ session: attempt.createdSessionId }), 'Could not activate session');
-        router.back();
         return;
       }
       const emailCode = (attempt.supportedFirstFactors || []).find(
@@ -181,7 +181,6 @@ export default function SignInScreen() {
       );
       if (attempt.status === 'complete') {
         await safeCall(() => setActive({ session: attempt.createdSessionId }), 'Could not activate session');
-        router.back();
       } else {
         setError('Verification incomplete. Try again.');
       }
@@ -233,7 +232,6 @@ export default function SignInScreen() {
       );
       if (attempt.status === 'complete') {
         await safeCall(() => setActive({ session: attempt.createdSessionId }), 'Could not activate session');
-        router.back();
       } else {
         setError('Verification incomplete. Try again.');
       }
@@ -273,7 +271,6 @@ export default function SignInScreen() {
       );
       if (attempt.status === 'complete') {
         await safeCall(() => setActiveUp({ session: attempt.createdSessionId }), 'Could not activate session');
-        router.back();
         return;
       }
       setError('Verification incomplete. Try again or request a new code.');

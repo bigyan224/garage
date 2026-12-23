@@ -30,6 +30,13 @@ async function resolveDefaultGarageId() {
 
 async function garageScope(req, res, next) {
   try {
+    // Health checks must stay public and DB-light.
+    if (req.path === '/api/v1/health' || req.path.startsWith('/api/v1/health/')) {
+      req.garageId = null;
+      req.resolveGarageId = async () => null;
+      req.garageFilter = async () => ({});
+      return next();
+    }
     const headerId = req.get('x-garage-id');
     if (headerId && mongoose.isValidObjectId(headerId)) {
       req.garageId = headerId;

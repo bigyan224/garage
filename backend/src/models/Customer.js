@@ -11,7 +11,7 @@ const customerSchema = new mongoose.Schema(
       trim: true,
       validate: {
         validator: isNepalMobile,
-        message: 'Phone must be a Nepal mobile number (98XXXXXXXX, with or without +977)',
+        message: 'Phone must be a Nepal mobile number (10 digits starting 96, 97, or 98, with or without +977)',
       },
     },
     address: { type: String, trim: true, default: '' },

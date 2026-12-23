@@ -16,6 +16,21 @@ test('customer rejects non-Nepal-mobile phone', async () => {
   await assert.rejects(() => c.validate(), /Nepal mobile/);
 });
 
+test('customer accepts 96/97/98-prefixed Nepal mobile numbers', async () => {
+  for (const phone of ['9612345678', '9741234567', '+977 974-1234567', '9779751234567', '9812345678']) {
+    const c = new Customer({ name: 'Ram Bahadur', phone });
+    await c.validate();
+    assert.match(c.phone, /^9[678]\d{8}$/);
+  }
+});
+
+test('customer rejects other prefixes and wrong lengths', async () => {
+  for (const phone of ['9512345678', '9912345678', '981234567', '98123456789']) {
+    const c = new Customer({ name: 'Ram Bahadur', phone });
+    await assert.rejects(() => c.validate(), /Nepal mobile/);
+  }
+});
+
 test('vehicle display plate kept, search key normalized (Devanagari)', async () => {
   const v = new Vehicle({
     registrationNumber: 'बा ५४ प १२३४',

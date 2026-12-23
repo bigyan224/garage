@@ -1,6 +1,5 @@
-// Nepal mobile numbers: 10 digits starting 98 (e.g. 9812345678).
-// Accepts +977 / 977 country code and spaces/dashes; returns digits only,
-// or '' when the input cannot be a Nepal mobile.
+// Nepal mobile numbers are stored as exactly 10 digits and must begin
+// with 96, 97, or 98. Accepts spaces/dashes and +977/977 country code.
 function normalizeNepalPhone(input) {
   if (typeof input !== 'string') return '';
   let digits = input.replace(/[^\d+]/g, '');
@@ -10,7 +9,7 @@ function normalizeNepalPhone(input) {
 }
 
 function isNepalMobile(digits) {
-  return /^98\d{8}$/.test(digits);
+  return /^9[678]\d{8}$/.test(digits || '');
 }
 
 module.exports = { normalizeNepalPhone, isNepalMobile };

@@ -37,6 +37,7 @@ async function req(method, path, headers = {}) {
 test('health is public', async () => {
   const res = await req('GET', '/api/v1/health');
   assert.equal(res.status, 200);
+  assert.equal(res.body.success, true);
 });
 
 test('header tenant bypass reaches data APIs', async () => {
