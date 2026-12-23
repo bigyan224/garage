@@ -1,18 +1,21 @@
 const { clerkMiddleware, getAuth } = require('@clerk/express');
 const ApiError = require('../utils/ApiError');
 const User = require('../models/User');
+const Garage = require('../models/Garage');
 const { ensureDefaultGarage } = require('../services/garageService');
 
 const clerkAuth = clerkMiddleware();
+const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
-// Verifies the Clerk session JWT (when present) and resolves the caller's
-// garage. Behavior:
-//  - Clerk configured + valid token  -> req.user / req.garageId from the DB mapping
-//  - Clerk configured + no valid token -> 401 (unless header bypass below)
-//  - Clerk secret key not set (existing tests / dev without keys) -> legacy
-//    behavior: header/default garage, no user (so current tests keep passing)
-// Header fallback stays available so the offline-first mobile client keeps
-// working during the transition; signed-in requests with a token always win.
+// Auth + tenant resolution. Rules (fail-safe by design):
+//  - Valid Clerk token  -> garage comes ONLY from the DB user mapping.
+//    Any x-garage-id header is IGNORED (tokens always win), so a stale
+//    or forged header can never move data into another garage.
+//  - No/invalid token  -> reads follow the header only when
+//    ALLOW_HEADER_TENANT=1 (tests/dev); writes are ALWAYS refused (401)
+//    when a secret key is configured. This closes the leak where a
+//    signed-out client synced device work into the default garage.
+//  - No secret key configured (legacy tests) -> header/default tenancy.
 async function requireAuth(req, res, next) {
   if (req.path === '/health' || req.path.startsWith('/health')) return next();
 
@@ -27,14 +30,16 @@ async function requireAuth(req, res, next) {
     } catch {
       auth = null;
     }
+
     if (!auth || !auth.userId) {
-      // Offline-tolerant transition: a request carrying an explicit
-      // x-garage-id header (and no token) is the pre-auth local-store
-      // client; allow it so offline sync keeps working. A valid token
-      // always wins (handled below). Remove this once every client is
-      // signed in, or set REQUIRE_AUTH=1 to force 401 without a token.
-      const headerTenant = req.get('x-garage-id');
-      if (headerTenant || process.env.ALLOW_HEADER_TENANT === '1' || process.env.REQUIRE_AUTH !== '1') {
+      const isWrite = WRITE_METHODS.has(req.method);
+      const headerOk = process.env.ALLOW_HEADER_TENANT === '1';
+      // Writes without a token are refused — EXCEPT the explicit dev/test
+      // escape hatch (ALLOW_HEADER_TENANT=1), never via a bare header.
+      if (isWrite && !headerOk) {
+        return next(new ApiError(401, 'Sign in required to save changes'));
+      }
+      if (headerOk || process.env.REQUIRE_AUTH !== '1') {
         return next();
       }
       return next(new ApiError(401, 'Sign in required'));
@@ -49,10 +54,8 @@ async function requireAuth(req, res, next) {
         // DEFAULT_GARAGE_OWNER_ID — everyone else starts empty, so demo
         // data can never leak into another account's shop.
         const claimed = process.env.DEFAULT_GARAGE_OWNER_ID === auth.userId;
-        const garageId = claimed ? (await ensureDefaultGarage())._id : undefined;
-        const Garage = require('../models/Garage');
-        const garage = garageId
-          ? await Garage.findById(garageId)
+        const garage = claimed
+          ? await ensureDefaultGarage()
           : await Garage.create({ name: 'My Garage', isDefault: false });
         user = await User.create({
           clerkId: auth.userId,
@@ -61,7 +64,7 @@ async function requireAuth(req, res, next) {
         });
       }
       req.user = user;
-      req.garageId = user.garageId;
+      req.garageId = user.garageId; // token mapping wins; header ignored
       return next();
     } catch (e) {
       return next(e);

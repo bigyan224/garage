@@ -50,3 +50,18 @@ test('GET /auth/me without a signed-in user returns nulls (bypass dev mode)', as
   assert.equal(res.status, 200);
   assert.equal(res.body.data.user, null);
 });
+
+test('tokenless writes are refused even with header tenant (signed-out leak guard)', async () => {
+  const prev = process.env.ALLOW_HEADER_TENANT;
+  delete process.env.ALLOW_HEADER_TENANT; // simulate production (no bypass)
+  try {
+    const res = await fetch(base + '/api/v1/expenses', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-garage-id': String(garageId) },
+      body: JSON.stringify({ title: 'Leak Probe', amount: 500 }),
+    });
+    assert.equal(res.status, 401);
+  } finally {
+    if (prev !== undefined) process.env.ALLOW_HEADER_TENANT = prev;
+  }
+});

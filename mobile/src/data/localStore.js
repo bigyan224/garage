@@ -256,11 +256,23 @@ export function isDevicePartition() {
   return activeAccountKey === DEVICE_ACCOUNT;
 }
 
+// Sync gate: while signed out (device partition) the client must NOT
+// push anything — there is no authenticated tenant to write to, and
+// the pre-auth header fallback would drop device work into whatever
+// garage was last active. Device data stays local until sign-in.
+export function canSyncNow() {
+  return activeAccountKey !== DEVICE_ACCOUNT;
+}
+
 // ---------- garage (tenant) selection ----------
 
 // Ensures the phone knows its garages: fetches the list + default garage,
 // adopts the default as active when none is stored yet, then syncs data.
 export async function bootstrapGarages() {
+  // Device partition: stay fully local — do not fetch garages, do not
+  // adopt any garage id, do not sync. (Previously this adopted the
+  // default garage, which is how signed-out work leaked server-side.)
+  if (!canSyncNow()) return state;
   try {
     const [garages, def] = await Promise.all([api.getGarages(), api.getDefaultGarage()]);
     state.garages = garages || [];
@@ -277,6 +289,7 @@ export async function bootstrapGarages() {
 }
 
 export async function refreshGarages() {
+  if (!canSyncNow()) return state.garages;
   const garages = await api.getGarages();
   state.garages = garages || [];
   if (!state.activeGarageId && garages && garages[0]) {
@@ -730,6 +743,8 @@ export async function resetQuarantinedOps() {
 export function syncNow() {
   if (syncPromise) return syncPromise;
   syncPromise = (async () => {
+    // Signed-out gate: never push/pull in the device partition.
+    if (!canSyncNow()) return;
     // Adopt the active garage from the server list if we lost it (e.g. after
     // a switch while offline the header may be stale on first launch).
     if (!state.activeGarageId) {

@@ -1,6 +1,7 @@
 // Integration tests against the real Atlas database (backend/.env).
 // Uses clearly-marked test data and deletes everything it creates.
 // Skipped automatically when MONGO_URI is not set.
+process.env.ALLOW_HEADER_TENANT = '1'; // dev/test header-tenant escape hatch
 require('dotenv').config();
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
