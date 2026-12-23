@@ -5,13 +5,12 @@ import { useAuth, useUser } from '@clerk/expo';
 import { router, useFocusEffect } from 'expo-router';
 import { useNetInfo } from '@react-native-community/netinfo';
 import * as Updates from 'expo-updates';
-import { API_BASE_URL, createGarage, getHealth } from '../api/client';
+import { API_BASE_URL, getHealth, renameGarage } from '../api/client';
 import {
   clearLastClerkId,
   readLastClerkId,
   refreshGarages,
   resetQuarantinedOps,
-  switchGarage,
   switchToDevicePartition,
   syncNow,
   useLocalState,
@@ -69,43 +68,26 @@ export default function SettingsScreen() {
   );
 
   const activeGarage = (localState.garages || []).find((g) => g._id === localState.activeGarageId);
-  const [newGarageName, setNewGarageName] = useState('');
-  const [creating, setCreating] = useState(false);
+  const [garageNameDraft, setGarageNameDraft] = useState('');
+  const [garageNameDirty, setGarageNameDirty] = useState(false);
+  const [savingName, setSavingName] = useState(false);
 
-  async function onSelectGarage(garage) {
-    if (garage._id === localState.activeGarageId) return;
-    const pending = localState.pendingOps.filter((o) => !o.quarantined).length;
-    const doSwitch = async () => {
-      await switchGarage(garage._id);
-      Alert.alert('Garage switched', `Now showing ${garage.name}.`);
-    };
-    if (pending > 0) {
-      Alert.alert(
-        'Unsynced changes',
-        `${pending} ${pending === 1 ? 'change is' : 'changes are'} waiting to sync for the current garage. Switching now will discard the local copies — sync first, or continue anyway?`,
-        [
-          { text: 'Sync first', onPress: async () => { await syncNow(); await doSwitch(); } },
-          { text: 'Continue anyway', style: 'destructive', onPress: doSwitch },
-          { text: 'Cancel', style: 'cancel' },
-        ]
-      );
-      return;
-    }
-    await doSwitch();
-  }
+  useEffect(() => {
+    if (activeGarage && !garageNameDirty) setGarageNameDraft(activeGarage.name || '');
+  }, [activeGarage?._id, activeGarage?.name, garageNameDirty]);
 
-  async function onCreateGarage() {
-    const name = newGarageName.trim();
-    if (name.length < 2) return;
-    setCreating(true);
+  async function onSaveGarageName() {
+    const name = garageNameDraft.trim();
+    if (!activeGarage || name.length < 2) return;
+    setSavingName(true);
     try {
-      await createGarage({ name });
-      setNewGarageName('');
+      await renameGarage(activeGarage._id, name);
+      setGarageNameDirty(false);
       await refreshGarages();
     } catch (e) {
-      Alert.alert('Could not create garage', e.message);
+      Alert.alert('Could not rename garage', e.message);
     } finally {
-      setCreating(false);
+      setSavingName(false);
     }
   }
 
@@ -191,42 +173,31 @@ export default function SettingsScreen() {
       <View style={styles.card}>
         <InfoRow
           icon="business-outline"
-          label="Active garage"
+          label="Your garage"
           value={activeGarage ? activeGarage.name : localState.activeGarageId ? '…' : 'Not set'}
         />
-        {(localState.garages || []).map((g) => {
-          const isActive = g._id === localState.activeGarageId;
-          return (
-            <Pressable
-              key={g._id}
-              onPress={() => onSelectGarage(g)}
-              style={({ pressed }) => [styles.garageRow, pressed && styles.pressed]}
-            >
-              <Ionicons
-                name={isActive ? 'radio-button-on' : 'radio-button-off'}
-                size={20}
-                color={isActive ? theme.colors.primary : theme.colors.textMuted}
-              />
-              <Text style={[styles.garageName, isActive && styles.garageNameActive]}>{g.name}</Text>
-              {g.isDefault && <Text style={styles.defaultTag}>Default</Text>}
-            </Pressable>
-          );
-        })}
+        <Text style={styles.helpText}>
+          Every account gets its own private garage automatically. You can rename
+          yours below — adding more garages per account comes later.
+        </Text>
         <View style={styles.newGarageRow}>
           <View style={styles.newGarageInput}>
             <TextField
-              label="New garage name"
-              value={newGarageName}
-              onChangeText={setNewGarageName}
+              label="Garage name"
+              value={garageNameDraft}
+              onChangeText={(v) => {
+                setGarageNameDraft(v);
+                setGarageNameDirty(true);
+              }}
               placeholder="e.g. Sharma Auto Works"
               inputStyle={styles.lastFieldInput}
             />
           </View>
           <AppButton
-            title={creating ? '…' : 'Add'}
-            onPress={onCreateGarage}
-            loading={creating}
-            disabled={newGarageName.trim().length < 2}
+            title={savingName ? 'Saving…' : 'Save'}
+            onPress={onSaveGarageName}
+            loading={savingName}
+            disabled={!activeGarage || garageNameDraft.trim().length < 2 || !garageNameDirty}
             style={styles.addGarageBtn}
           />
         </View>

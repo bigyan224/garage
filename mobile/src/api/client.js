@@ -184,14 +184,15 @@ export function getGarages() {
   return request('/garages').then((d) => d.garages);
 }
 
-export function getDefaultGarage() {
-  return request('/garages/default').then((d) => d.garage);
+export function renameGarage(garageId, name) {
+  return request(`/garages/${garageId}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ name }),
+  }).then((d) => d.garage);
 }
 
-export function createGarage(payload) {
-  return request('/garages', { method: 'POST', body: JSON.stringify(payload) }).then(
-    (d) => d.garage
-  );
+export function getAuthMe() {
+  return request('/auth/me');
 }
 
 export function pullSyncAll() {

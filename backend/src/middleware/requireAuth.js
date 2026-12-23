@@ -1,8 +1,7 @@
-const { clerkMiddleware, getAuth } = require('@clerk/express');
+const { clerkMiddleware, clerkClient, getAuth } = require('@clerk/express');
 const ApiError = require('../utils/ApiError');
 const User = require('../models/User');
-const Garage = require('../models/Garage');
-const { ensureDefaultGarage } = require('../services/garageService');
+const { ensureDefaultGarage, getOrCreateGarageForUser } = require('../services/garageService');
 
 const clerkAuth = clerkMiddleware();
 const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
@@ -48,17 +47,29 @@ async function requireAuth(req, res, next) {
     try {
       let user = await User.findOne({ clerkId: auth.userId });
       if (!user) {
-        // First sign-in: every account gets its OWN garage. The default
-        // garage (legacy single-shop data incl. seed/demo records) is
-        // claimed ONLY by the account whose clerkId matches
-        // DEFAULT_GARAGE_OWNER_ID — everyone else starts empty, so demo
-        // data can never leak into another account's shop.
+        // First sign-in: every account gets its OWN unique garage.
+        // The legacy default garage is claimed ONLY by the account
+        // whose clerkId matches DEFAULT_GARAGE_OWNER_ID — everyone
+        // else starts empty, so data can never leak between accounts.
+        // Garage identity is the unique ownerClerkId, never the name:
+        // two users may both have a garage called "My Garage".
         const claimed = process.env.DEFAULT_GARAGE_OWNER_ID === auth.userId;
+        let email = '';
+        let name = '';
+        try {
+          const clerkUser = await clerkClient().users.getUser(auth.userId);
+          email = clerkUser?.primaryEmailAddress?.emailAddress || '';
+          name = clerkUser?.fullName || '';
+        } catch {
+          // Non-fatal: fall back to a generic garage name.
+        }
         const garage = claimed
           ? await ensureDefaultGarage()
-          : await Garage.create({ name: 'My Garage', isDefault: false });
+          : await getOrCreateGarageForUser(auth.userId, { email, name });
         user = await User.create({
           clerkId: auth.userId,
+          email,
+          name,
           garageId: garage._id,
           role: 'owner',
         });

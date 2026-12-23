@@ -266,40 +266,44 @@ export function canSyncNow() {
 
 // ---------- garage (tenant) selection ----------
 
-// Ensures the phone knows its garages: fetches the list + default garage,
-// adopts the default as active when none is stored yet, then syncs data.
+// Ensures the phone knows its garage: asks the server who the signed-in
+// user is (/auth/me provisions their unique garage on first call and
+// returns it — token identity, never a shared default), adopts it as
+// active when needed, then syncs data. Device partition stays local.
 export async function bootstrapGarages() {
-  // Device partition: stay fully local — do not fetch garages, do not
-  // adopt any garage id, do not sync. (Previously this adopted the
-  // default garage, which is how signed-out work leaked server-side.)
   if (!canSyncNow()) return state;
   try {
-    const [garages, def] = await Promise.all([api.getGarages(), api.getDefaultGarage()]);
-    state.garages = garages || [];
-    if (!state.activeGarageId && def) {
-      state.activeGarageId = def._id;
-      api.setActiveGarageId(def._id);
+    const me = await api.getAuthMe();
+    const garages = me?.garage ? [me.garage] : [];
+    state.garages = garages;
+    if (me?.garage && me.garage._id !== state.activeGarageId) {
+      state.activeGarageId = me.garage._id;
+      api.setActiveGarageId(me.garage._id);
+      needsFreshPull = true;
     }
     await persist();
   } catch {
-    // Offline first-run: garages list stays empty until a connection;
-    // mutations still work locally and carry garage ids once known.
+    // Offline first-run: keep last known garage; mutations still work
+    // locally and queue for sync once connectivity returns.
   }
   return syncNow();
 }
 
 export async function refreshGarages() {
   if (!canSyncNow()) return state.garages;
-  const garages = await api.getGarages();
-  state.garages = garages || [];
-  if (!state.activeGarageId && garages && garages[0]) {
-    state.activeGarageId = garages[0]._id;
-    api.setActiveGarageId(garages[0]._id);
+  const me = await api.getAuthMe();
+  const garages = me?.garage ? [me.garage] : [];
+  state.garages = garages;
+  if (me?.garage && !state.activeGarageId) {
+    state.activeGarageId = me.garage._id;
+    api.setActiveGarageId(me.garage._id);
   }
   await persist();
   return state.garages;
 }
 
+// Retained for future multi-garage-per-account support; the current
+// UI is rename-only (one garage per signed-in account).
 export async function switchGarage(garageId) {
   if (!garageId || garageId === state.activeGarageId) return;
   state.activeGarageId = garageId;
@@ -745,14 +749,16 @@ export function syncNow() {
   syncPromise = (async () => {
     // Signed-out gate: never push/pull in the device partition.
     if (!canSyncNow()) return;
-    // Adopt the active garage from the server list if we lost it (e.g. after
-    // a switch while offline the header may be stale on first launch).
+    // Adopt this account's garage from /auth/me if we lost it (identity
+    // comes from the signed-in user, never a shared default).
     if (!state.activeGarageId) {
       try {
-        const def = await api.getDefaultGarage();
-        if (def) {
-          state.activeGarageId = def._id;
-          api.setActiveGarageId(def._id);
+        const me = await api.getAuthMe();
+        if (me?.garage) {
+          state.activeGarageId = me.garage._id;
+          api.setActiveGarageId(me.garage._id);
+          state.garages = [me.garage];
+          needsFreshPull = true;
         }
       } catch {
         // offline: proceed with local-only operation

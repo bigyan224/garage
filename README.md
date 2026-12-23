@@ -72,22 +72,25 @@ All responses: `{ success: true, data: {...} }` or `{ success: false, message }`
 | GET | `/reports/summary?period=day\|month\|year&...` | Period totals: sales, received, transactions, dues, expenses, net |
 | GET | `/dues/pending` | Unpaid/partial bills oldest-first + overdue (>30d) totals |
 | PATCH | `/sales/:id` | Record payment on a quick sale (`amountPaid`) |
-| GET/POST | `/garages` (+ `/garages/default`) | Tenant list/create; header `x-garage-id` scopes all data APIs |
+| GET/PATCH | `/garages` · `/garages/:id` | Signed-in user's own garage (auto-provisioned); rename-only |
 | GET | `/sync/all` | Full snapshot for offline-first clients |
 
-## Multi-garage (tenancy, pre-auth)
+## Multi-garage (per-user tenancy)
 
 One backend serves many garages. Every record (customers, vehicles,
-services, sales, expenses) carries a `garage` ref; the client sends
-`x-garage-id` and all APIs — including `/sync/all` — are scoped to it.
-No header = the **default garage** (`isDefault`), which keeps legacy
-installs working: on boot the server creates the default garage and
-backfills pre-tenancy records onto it. Plate uniqueness is per garage,
-customer phone dedupe is per garage. Mobile stores one active garage;
-**Settings → Garage** lists/creates garages and switches tenants
-(local data is replaced by a fresh pull; unsynced changes prompt a
-sync-first warning). Authentication will later derive the garage from
-the logged-in user instead of the header.
+services, sales, expenses) carries a `garage` ref. With a valid Clerk
+token the garage comes **only** from the server-side user mapping —
+client headers cannot override it. On first sign-in each Clerk user is
+automatically provisioned a unique garage (`ownerClerkId` unique;
+display names may collide, identities never do). The legacy default
+garage is claimed only by `DEFAULT_GARAGE_OWNER_ID`. Unauthenticated
+reads use the header only in dev/test (`ALLOW_HEADER_TENANT=1`);
+tokenless writes are always refused when Clerk is configured, so
+signed-out device work can never leak into a garage. Plate uniqueness
+and customer phone dedupe are per garage. Mobile partitions local data
+per account (device / one partition per Clerk user) and adopts the
+signed-in user's garage from `/auth/me`; **Settings → Garage** is
+rename-only (one garage per account for now).
 
 ## Offline-first behavior
 

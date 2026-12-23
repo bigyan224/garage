@@ -5,6 +5,6 @@ const router = express.Router();
 
 router.get('/default', garageController.getDefaultGarage);
 router.get('/', garageController.listGarages);
-router.post('/', garageController.createGarage);
+router.patch('/:id', garageController.renameGarage);
 
 module.exports = router;
