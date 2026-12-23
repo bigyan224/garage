@@ -72,9 +72,11 @@ export default function SettingsScreen() {
   const [garageNameDirty, setGarageNameDirty] = useState(false);
   const [savingName, setSavingName] = useState(false);
 
+  const activeGarageId = activeGarage?._id;
+  const activeGarageName = activeGarage?.name;
   useEffect(() => {
-    if (activeGarage && !garageNameDirty) setGarageNameDraft(activeGarage.name || '');
-  }, [activeGarage?._id, activeGarage?.name, garageNameDirty]);
+    if (activeGarageId && !garageNameDirty) setGarageNameDraft(activeGarageName || '');
+  }, [activeGarageId, activeGarageName, garageNameDirty]);
 
   async function onSaveGarageName() {
     const name = garageNameDraft.trim();
