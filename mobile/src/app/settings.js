@@ -72,11 +72,14 @@ export default function SettingsScreen() {
   const [garageNameDirty, setGarageNameDirty] = useState(false);
   const [savingName, setSavingName] = useState(false);
 
-  const activeGarageId = activeGarage?._id;
-  const activeGarageName = activeGarage?.name;
-  useEffect(() => {
-    if (activeGarageId && !garageNameDirty) setGarageNameDraft(activeGarageName || '');
-  }, [activeGarageId, activeGarageName, garageNameDirty]);
+  // Sync the draft with the server name when the garage identity flips
+  // (adjust-state-during-render pattern; no effect -> no lint cascade).
+  const [syncedGarageId, setSyncedGarageId] = useState(null);
+  if (activeGarage && activeGarage._id !== syncedGarageId) {
+    setSyncedGarageId(activeGarage._id);
+    setGarageNameDraft(activeGarage.name || '');
+    setGarageNameDirty(false);
+  }
 
   async function onSaveGarageName() {
     const name = garageNameDraft.trim();
