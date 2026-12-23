@@ -312,6 +312,15 @@ export default function SettingsScreen() {
           <Ionicons name="logo-whatsapp" size={22} color="#FFFFFF" />
           <Text style={styles.whatsAppLabel}>Chat on WhatsApp</Text>
         </Pressable>
+        <Pressable
+          onPress={() => void Linking.openURL(`tel:${SUPPORT_PHONE}`).catch(() => {})}
+          accessibilityRole="button"
+          accessibilityLabel={`Call ${SUPPORT_PHONE}`}
+          style={({ pressed }) => [styles.callButton, pressed && styles.pressed]}
+        >
+          <Ionicons name="call-outline" size={22} color="#FFFFFF" />
+          <Text style={styles.callLabel}>Call now</Text>
+        </Pressable>
       </View>
 
       <Text style={styles.section}>About</Text>
@@ -401,4 +410,15 @@ const styles = StyleSheet.create({
     marginTop: theme.spacing.xs,
   },
   whatsAppLabel: { fontSize: theme.fontSize.md, fontWeight: '800', color: '#FFFFFF' },
+  callButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: theme.spacing.sm,
+    backgroundColor: theme.colors.primary,
+    borderRadius: theme.radius,
+    paddingVertical: theme.spacing.sm,
+    marginTop: theme.spacing.sm,
+  },
+  callLabel: { fontSize: theme.fontSize.md, fontWeight: '800', color: '#FFFFFF' },
 });
