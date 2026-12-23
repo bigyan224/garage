@@ -35,9 +35,20 @@ async function getOrProvisionUser(clerkId) {
   } catch {}
 
   const claimed = process.env.DEFAULT_GARAGE_OWNER_ID === clerkId;
-  const garage = claimed
+  let garage = claimed
     ? await ensureDefaultGarage()
     : await getOrCreateGarageForUser(clerkId, { email, name });
+  if (claimed && !garage.ownerClerkId) {
+    // The designated owner must actually own the default garage;
+    // otherwise owner-scoped rename/list operations can never match it.
+    try {
+      await Garage.updateOne(
+        { _id: garage._id, ownerClerkId: { $exists: false } },
+        { $set: { ownerClerkId: clerkId } }
+      );
+      garage = await Garage.findById(garage._id);
+    } catch {}
+  }
 
   try {
     user = await User.create({ clerkId, email, name, garageId: garage._id, role: 'owner' });

@@ -245,7 +245,9 @@ export async function activateAccount(accountKey) {
   state = (await loadPartition(key)) || emptyState();
   api.setActiveGarageId(state.activeGarageId || null);
   notify();
-  bootstrapGarages().catch(() => {});
+  // Callers (auth bridge / cold boot) await activation before any sync
+  // trigger can fire request work for the previous account.
+  await bootstrapGarages().catch(() => {});
   return state;
 }
 

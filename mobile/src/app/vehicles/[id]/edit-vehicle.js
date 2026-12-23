@@ -10,7 +10,7 @@ import { ErrorBanner, ErrorState, LoadingState } from '../../../components/State
 import { isStoreLoaded, updateVehicleInfo, useLocalState } from '../../../data/localStore';
 import { getVehicleById } from '../../../data/selectors';
 import { theme } from '../../../theme';
-import { isNepalMobile } from '../../../utils/phone';
+import { isNepalMobile, normalizeNepalPhone } from '../../../utils/phone';
 import { normalizePlate } from '../../../utils/normalizePlate';
 
 const TYPES = [
@@ -60,6 +60,7 @@ export default function EditVehicleScreen() {
 }
 
 function EditVehicleForm({ vehicleId, vehicle }) {
+  const state = useLocalState();
   const customer = vehicle.customer || {};
   const [registrationNumber, setRegistrationNumber] = useState(vehicle.registrationNumber || '');
   const [type, setType] = useState(vehicle.type || 'motorcycle');
@@ -85,6 +86,29 @@ function EditVehicleForm({ vehicleId, vehicle }) {
     if (!isNepalMobile(phone)) {
       return setError(
         'Enter a valid Nepal mobile number: exactly 10 digits starting with 96, 97, or 98 (with or without +977).'
+      );
+    }
+
+    const normalizedPlate = normalizePlate(plate);
+    const duplicateVehicle = state.vehicles.find(
+      (v) => v._id !== vehicle._id && v.normalizedRegistration === normalizedPlate
+    );
+    const customerId =
+      typeof vehicle.customer === 'object' && vehicle.customer !== null
+        ? vehicle.customer._id
+        : vehicle.customer;
+    const normalizedPhone = normalizeNepalPhone(phone);
+    const duplicateCustomer = state.customers.find(
+      (c) => c._id !== customerId && normalizeNepalPhone(c.phone) === normalizedPhone
+    );
+    if (duplicateCustomer) {
+      return setError(
+        `Phone already belongs to ${duplicateCustomer.name} in this garage. Use that customer record instead.`
+      );
+    }
+    if (duplicateVehicle) {
+      return setError(
+        `Vehicle ${duplicateVehicle.registrationNumber} is already registered in this garage.`
       );
     }
     const yearValue = year.trim() ? Number(year.trim()) : undefined;

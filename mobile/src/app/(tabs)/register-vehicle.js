@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
-import { createVehicleRegistration } from '../../data/localStore';
-import { isNepalMobile } from '../../utils/phone';
+import { createVehicleRegistration, useLocalState } from '../../data/localStore';
+import { isNepalMobile, normalizeNepalPhone } from '../../utils/phone';
+import { normalizePlate } from '../../utils/normalizePlate';
 import AppButton from '../../components/AppButton';
 import NepaliPlate from '../../components/NepaliPlate';
 import TextField from '../../components/TextField';
@@ -33,6 +34,7 @@ function SectionCard({ icon, title, children }) {
 }
 
 export default function RegisterVehicleScreen() {
+  const state = useLocalState();
   const { plate } = useLocalSearchParams();
   const [registrationNumber, setRegistrationNumber] = useState(
     typeof plate === 'string' ? plate : ''
@@ -54,6 +56,19 @@ export default function RegisterVehicleScreen() {
     if (customerName.trim().length < 2) return setError('Customer name is required.');
     if (!isNepalMobile(phone)) {
       return setError('Enter a valid Nepal mobile number: exactly 10 digits starting with 96, 97, or 98 (with or without +977).');
+    }
+
+    const normalizedPlate = normalizePlate(registrationNumber);
+    if (!normalizedPlate) {
+      return setError('That number plate does not look valid. Check the letters and numbers.');
+    }
+    const duplicateVehicle = state.vehicles.find(
+      (v) => v.normalizedRegistration === normalizedPlate
+    );
+    if (duplicateVehicle) {
+      return setError(
+        `Vehicle ${duplicateVehicle.registrationNumber} is already registered in this garage. Open it from Vehicles instead of registering again.`
+      );
     }
 
     setSaving(true);

@@ -13,10 +13,10 @@ const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 //  - Valid Clerk token  -> garage comes ONLY from the DB user mapping.
 //    Any x-garage-id header is IGNORED (tokens always win), so a stale
 //    or forged header can never move data into another garage.
-//  - No/invalid token  -> reads follow the header only when
-//    ALLOW_HEADER_TENANT=1 (tests/dev); writes are ALWAYS refused (401)
-//    when a secret key is configured. This closes the leak where a
-//    signed-out client synced device work into the default garage.
+//  - No/invalid token  -> refused (401) when a secret key is configured,
+//    except the explicit ALLOW_HEADER_TENANT=1 dev/test escape hatch.
+//    This closes the leak where a signed-out client synced device work
+//    into the default garage.
 //  - No secret key configured (legacy tests) -> header/default tenancy.
 async function requireAuth(req, res, next) {
   // This middleware is mounted at the app root, so req.path is the full
@@ -38,15 +38,17 @@ async function requireAuth(req, res, next) {
     if (!auth || !auth.userId) {
       const isWrite = WRITE_METHODS.has(req.method);
       const headerOk = process.env.ALLOW_HEADER_TENANT === '1';
-      // Writes without a token are refused — EXCEPT the explicit dev/test
-      // escape hatch (ALLOW_HEADER_TENANT=1), never via a bare header.
+      // Fail closed whenever Clerk is configured: tokenless reads and
+      // writes are refused except via the explicit dev/test escape
+      // hatch. (Previously REQUIRE_AUTH unset also opened reads, which
+      // could expose default-garage data when Render env was incomplete.)
       if (isWrite && !headerOk) {
         return next(new ApiError(401, 'Sign in required to save changes'));
       }
-      if (headerOk || process.env.REQUIRE_AUTH !== '1') {
+      if (headerOk) {
         return next();
       }
-      return next(new ApiError(401, 'Sign in required'));
+      return next(new ApiError(401, isWrite ? 'Sign in required to save changes' : 'Sign in required'));
     }
 
     try {

@@ -34,18 +34,23 @@ export function setConnectivityProvider(fn) {
 // at 4s so sync fast-fails; online, wait up to 15s for the REAL token.
 // A slow token must delay the request, never strip credentials into a
 // 401 that looks exactly like a dead session (seen live in store-pos).
+// Render's free tier can also take >10s to wake, so requests get 45s;
+// token acquisition and the HTTP call are timed separately.
+const REQUEST_TIMEOUT_MS = 45000;
+
 async function resolveAuthToken() {
   if (!authTokenGetter) return null;
   const offline = connectivityProvider ? connectivityProvider() === false : false;
-  if (offline) {
-    return Promise.race([
-      Promise.resolve().then(() => authTokenGetter()),
-      new Promise((resolve) => setTimeout(() => resolve(null), 4000)),
-    ]).catch(() => null);
-  }
   try {
+    const tokenPromise = Promise.resolve().then(() => authTokenGetter());
+    if (offline) {
+      return await Promise.race([
+        tokenPromise,
+        new Promise((resolve) => setTimeout(() => resolve(null), 4000)),
+      ]);
+    }
     return await Promise.race([
-      Promise.resolve().then(() => authTokenGetter()),
+      tokenPromise,
       new Promise((resolve) => setTimeout(() => resolve(null), 15000)),
     ]);
   } catch {
@@ -66,7 +71,7 @@ async function request(path, options = {}) {
   }
   let res;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 10000);
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
     res = await fetch(`${BASE_URL}${path}`, {
       headers,
