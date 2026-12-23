@@ -153,6 +153,14 @@ function resolveService(recordId) {
   return state.services.find((s) => s._id === recordId || s.clientId === recordId);
 }
 
+function resolveVehicle(vehicleIdParam) {
+  return state.vehicles.find((v) => v._id === vehicleIdParam || v.clientId === vehicleIdParam);
+}
+
+function resolveCustomer(customerIdParam) {
+  return state.customers.find((c) => c._id === customerIdParam);
+}
+
 export function subscribeLocal(fn) {
   listeners.add(fn);
   return () => listeners.delete(fn);
@@ -383,6 +391,94 @@ export async function createVehicleRegistration(payload) {
       ...(customerInput ? { customer: customerInput } : {}),
     },
   });
+  await persist();
+  kickSync();
+  return vehicle;
+}
+
+export async function updateVehicleInfo(vehicleIdParam, payload = {}) {
+  const vehicle = resolveVehicle(vehicleIdParam);
+  if (!vehicle) throw new Error('Vehicle not found locally');
+
+  const vehicleFields = ['registrationNumber', 'type', 'make', 'model', 'color', 'year'];
+  const customerFields = {};
+  for (const field of vehicleFields) {
+    if (payload[field] !== undefined) vehicle[field] = payload[field];
+  }
+  if (payload.registrationNumber !== undefined) {
+    vehicle.normalizedRegistration = normalizePlate(payload.registrationNumber);
+  }
+  for (const field of ['name', 'phone', 'address', 'notes']) {
+    if (payload[field] !== undefined) customerFields[field] = payload[field];
+  }
+
+  const customerId =
+    typeof vehicle.customer === 'object' && vehicle.customer !== null
+      ? vehicle.customer._id
+      : vehicle.customer;
+  const customer = resolveCustomer(customerId);
+  if (customer) {
+    Object.assign(customer, customerFields);
+    if (customerFields.phone !== undefined) {
+      customer.phone = normalizeNepalPhone(customerFields.phone) || customerFields.phone;
+    }
+  }
+
+  if (isTmpId(vehicle._id)) {
+    const createOp = state.pendingOps.find(
+      (o) => o.type === 'createVehicle' && o.clientId === vehicle.clientId
+    );
+    if (createOp) {
+      for (const field of vehicleFields) {
+        if (payload[field] !== undefined) createOp.payload[field] = payload[field];
+      }
+      if (createOp.payload.customer) Object.assign(createOp.payload.customer, customerFields);
+      if (customerFields.phone !== undefined && createOp.payload.customer) {
+        createOp.payload.customer.phone = customerFields.phone;
+      }
+    }
+  } else {
+    const serverCustomerId = customer?._id;
+    const vehiclePayload = { ...payload };
+    delete vehiclePayload.name;
+    delete vehiclePayload.phone;
+    delete vehiclePayload.address;
+    delete vehiclePayload.notes;
+
+    const existingVehicleOp = state.pendingOps.find(
+      (o) => o.type === 'updateVehicle' && o.vehicleId === vehicle._id
+    );
+    if (existingVehicleOp) Object.assign(existingVehicleOp.payload, vehiclePayload);
+    else if (Object.keys(vehiclePayload).length) {
+      state.pendingOps.push({
+        opId: genId('op'),
+        type: 'updateVehicle',
+        vehicleId: vehicle._id,
+        payload: vehiclePayload,
+      });
+    }
+
+    if (customer && !isTmpId(customer._id) && Object.keys(customerFields).length) {
+      const customerPayload = { ...customerFields };
+      if (customerPayload.phone !== undefined) {
+        customerPayload.phone = normalizeNepalPhone(customerPayload.phone) || customerPayload.phone;
+      }
+      const existingCustomerOp = state.pendingOps.find(
+        (o) => o.type === 'updateCustomer' && o.customerId === customer._id
+      );
+      if (existingCustomerOp) Object.assign(existingCustomerOp.payload, customerPayload);
+      else {
+        state.pendingOps.push({
+          opId: genId('op'),
+          type: 'updateCustomer',
+          customerId: customer._id,
+          payload: customerPayload,
+        });
+      }
+    }
+    void serverCustomerId;
+  }
+
   await persist();
   kickSync();
   return vehicle;
@@ -648,6 +744,23 @@ async function pushOp(op) {
       replaceInArray(state.expenses, (e) => e._id === op.tmpId, () => ({ ...created }));
       return;
     }
+    case 'updateVehicle': {
+      const updated = await api.updateVehicle(op.vehicleId, op.payload);
+      replaceInArray(state.vehicles, (v) => v._id === op.vehicleId, (v) => ({
+        ...v,
+        ...updated,
+        customer:
+          updated.customer && typeof updated.customer === 'object'
+            ? updated.customer._id
+            : updated.customer || v.customer,
+      }));
+      return;
+    }
+    case 'updateCustomer': {
+      const updated = await api.updateCustomer(op.customerId, op.payload);
+      replaceInArray(state.customers, (c) => c._id === op.customerId, () => ({ ...updated }));
+      return;
+    }
     case 'updateService': {
       const updated = await api.updateServiceRecord(op.vehicleId, op.recordId, op.payload);
       replaceInArray(state.services, (s) => s._id === op.recordId, () => ({
@@ -671,6 +784,12 @@ async function pushOp(op) {
 }
 
 function mergePull(all) {
+  const updateVehicleIds = new Set(
+    state.pendingOps.filter((o) => o.type === 'updateVehicle').map((o) => o.vehicleId)
+  );
+  const updateCustomerIds = new Set(
+    state.pendingOps.filter((o) => o.type === 'updateCustomer').map((o) => o.customerId)
+  );
   const updateSvcIds = new Set(
     state.pendingOps.filter((o) => o.type === 'updateService').map((o) => o.recordId)
   );
@@ -692,14 +811,14 @@ function mergePull(all) {
     return merged;
   };
 
-  state.customers = keepTmpAndPending(all.customers || [], state.customers, new Set());
+  state.customers = keepTmpAndPending(all.customers || [], state.customers, updateCustomerIds);
   state.vehicles = keepTmpAndPending(
     (all.vehicles || []).map((v) => ({
       ...v,
       customer: typeof v.customer === 'object' && v.customer !== null ? v.customer._id : v.customer,
     })),
     state.vehicles,
-    new Set()
+    updateVehicleIds
   );
   state.services = keepTmpAndPending(all.services || [], state.services, updateSvcIds).filter(
     (s) => !deleteSvcIds.has(s._id)

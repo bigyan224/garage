@@ -16,4 +16,9 @@ const getVehicleById = asyncHandler(async (req, res) => {
   res.json({ success: true, data: { vehicle } });
 });
 
-module.exports = { registerVehicle, searchVehicles, getVehicleById };
+const updateVehicle = asyncHandler(async (req, res) => {
+  const vehicle = await vehicleService.updateVehicle(req.params.id, req.body, req.garageId);
+  res.json({ success: true, data: { vehicle } });
+});
+
+module.exports = { registerVehicle, searchVehicles, getVehicleById, updateVehicle };

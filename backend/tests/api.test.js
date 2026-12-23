@@ -268,6 +268,57 @@ test('vehicles: search by customer name and phone, type filter', skipOpts, async
   for (const v of motos.body.data.vehicles) assert.equal(v.type, 'motorcycle');
 });
 
+test('edit customer and vehicle info, with duplicate guards', skipOpts, async () => {
+  const other = await req('POST', '/api/v1/customers', {
+    name: 'Edit Guard Customer',
+    phone: '9800000003',
+  });
+  assert.equal(other.status, 201, JSON.stringify(other.body));
+  const otherCustomerId = other.body.data.customer._id;
+
+  try {
+    const duplicatePhone = await req('PATCH', `/api/v1/customers/${customerId}`, {
+      phone: '9800000003',
+    });
+    assert.equal(duplicatePhone.status, 409);
+
+    const updatedCustomer = await req('PATCH', `/api/v1/customers/${customerId}`, {
+      name: 'Stage3 Edited Customer',
+      phone: '+977 974-0000001',
+      address: 'Pokhara',
+      notes: 'Edited in test',
+    });
+    assert.equal(updatedCustomer.status, 200, JSON.stringify(updatedCustomer.body));
+    assert.equal(updatedCustomer.body.data.customer.phone, '9740000001');
+    assert.equal(updatedCustomer.body.data.customer.address, 'Pokhara');
+
+    const duplicatePlate = await req('PATCH', `/api/v1/vehicles/${inlineVehicleId}`, {
+      registrationNumber: 'बा ९९ प ९९९९',
+    });
+    assert.equal(duplicatePlate.status, 409);
+
+    const updatedVehicle = await req('PATCH', `/api/v1/vehicles/${vehicleId}`, {
+      registrationNumber: 'BAGMATI B KA 4321',
+      type: 'scooter',
+      make: 'Yamaha',
+      model: 'Ray ZR',
+      color: 'Blue',
+      year: 2024,
+    });
+    assert.equal(updatedVehicle.status, 200, JSON.stringify(updatedVehicle.body));
+    assert.equal(updatedVehicle.body.data.vehicle.normalizedRegistration, 'BAGMATIBKA4321');
+    assert.equal(updatedVehicle.body.data.vehicle.type, 'scooter');
+    assert.equal(updatedVehicle.body.data.vehicle.customer.name, 'Stage3 Edited Customer');
+
+    const missing = await req('PATCH', `/api/v1/vehicles/${new mongoose.Types.ObjectId()}`, {
+      make: 'Honda',
+    });
+    assert.equal(missing.status, 404);
+  } finally {
+    await Customer.deleteOne({ _id: otherCustomerId });
+  }
+});
+
 test('vehicle profile enrichment: last odometer + next service due', skipOpts, async () => {
   const res = await req('GET', `/api/v1/vehicles/${vehicleId}`);
   const v = res.body.data.vehicle;

@@ -16,4 +16,9 @@ const getCustomerById = asyncHandler(async (req, res) => {
   res.json({ success: true, data: { customer } });
 });
 
-module.exports = { createCustomer, listCustomers, getCustomerById };
+const updateCustomer = asyncHandler(async (req, res) => {
+  const customer = await customerService.updateCustomer(req.params.id, req.body, req.garageId);
+  res.json({ success: true, data: { customer } });
+});
+
+module.exports = { createCustomer, listCustomers, getCustomerById, updateCustomer };

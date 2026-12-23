@@ -48,8 +48,37 @@ async function getCustomerById(id, garageId) {
   return customer;
 }
 
+async function updateCustomer(id, data, garageId) {
+  if (!data || typeof data !== 'object') {
+    throw new ApiError(400, 'Customer fields are required');
+  }
+
+  const customer = await getCustomerById(id, garageId);
+  const phone = data.phone !== undefined ? normalizeNepalPhone(data.phone) : customer.phone;
+
+  if (data.phone !== undefined) {
+    const base = garageId ? await garageFilter({ garageId }) : {};
+    const duplicate = await Customer.findOne({
+      _id: { $ne: customer._id },
+      phone,
+      ...base,
+    }).select('_id');
+    if (duplicate) {
+      throw new ApiError(409, `Phone ${phone} already belongs to another customer in this garage`);
+    }
+  }
+
+  if (data.name !== undefined) customer.name = data.name;
+  if (data.phone !== undefined) customer.phone = phone;
+  if (data.address !== undefined) customer.address = data.address || '';
+  if (data.notes !== undefined) customer.notes = data.notes || '';
+
+  await customer.save();
+  return customer;
+}
+
 function escapeRegExp(s) {
   return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-module.exports = { createCustomer, findOrCreateByPhone, listCustomers, getCustomerById, escapeRegExp };
+module.exports = { createCustomer, findOrCreateByPhone, listCustomers, getCustomerById, updateCustomer, escapeRegExp };

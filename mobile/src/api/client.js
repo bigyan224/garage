@@ -104,6 +104,20 @@ export function getVehicle(id) {
   return request(`/vehicles/${id}`).then((d) => d.vehicle);
 }
 
+export function updateVehicle(id, payload) {
+  return request(`/vehicles/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  }).then((d) => d.vehicle);
+}
+
+export function updateCustomer(id, payload) {
+  return request(`/customers/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  }).then((d) => d.customer);
+}
+
 export function getServiceRecords(id) {
   return request(`/vehicles/${id}/service-records`).then((d) => d.serviceRecords);
 }

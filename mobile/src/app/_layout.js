@@ -90,6 +90,7 @@ export default function RootLayout() {
           <Stack.Screen name="vehicles/[id]/index" />
           <Stack.Screen name="vehicles/[id]/add-service" />
           <Stack.Screen name="vehicles/[id]/edit-service" />
+          <Stack.Screen name="vehicles/[id]/edit-vehicle" />
           <Stack.Screen name="quick-sale" />
           <Stack.Screen name="add-expense" />
           <Stack.Screen name="settings" />

@@ -180,4 +180,65 @@ async function getVehicleById(id, garageId) {
   return enrichVehicle(vehicle);
 }
 
-module.exports = { registerVehicle, searchVehicles, getVehicleById, enrichVehicle };
+async function updateVehicle(id, data, garageId) {
+  if (!data || typeof data !== 'object') {
+    throw new ApiError(400, 'Vehicle fields are required');
+  }
+
+  const filter = { _id: id, ...(await garageScopeFilter(garageId)) };
+  const vehicle = await Vehicle.findOne(filter);
+  if (!vehicle) throw new ApiError(404, 'Vehicle not found');
+
+  let nextPlate = vehicle.registrationNumber;
+  let nextNormalized = vehicle.normalizedRegistration;
+  if (data.registrationNumber !== undefined) {
+    nextPlate = String(data.registrationNumber).trim();
+    nextNormalized = normalizePlate(nextPlate);
+    if (!nextNormalized) {
+      throw new ApiError(400, 'Registration number is not recognizable (check plate letters/numbers)');
+    }
+    if (nextNormalized !== vehicle.normalizedRegistration) {
+      const duplicate = await Vehicle.findOne({
+        _id: { $ne: vehicle._id },
+        normalizedRegistration: nextNormalized,
+        ...(await garageScopeFilter(vehicle.garage || garageId)),
+      }).select('_id registrationNumber');
+      if (duplicate) {
+        throw new ApiError(409, `Vehicle ${duplicate.registrationNumber} is already registered`);
+      }
+    }
+  }
+
+  let nextCustomerId = vehicle.customer;
+  if (data.customerId !== undefined) {
+    const customerFilter = {
+      _id: data.customerId,
+      ...(await garageScopeFilter(vehicle.garage || garageId)),
+    };
+    const customer = await Customer.findOne(customerFilter).select('_id');
+    if (!customer) throw new ApiError(404, 'Customer not found');
+    nextCustomerId = customer._id;
+  }
+
+  vehicle.registrationNumber = nextPlate;
+  vehicle.normalizedRegistration = nextNormalized;
+  if (data.type !== undefined) vehicle.type = data.type;
+  if (data.make !== undefined) vehicle.make = data.make || '';
+  if (data.model !== undefined) vehicle.model = data.model || '';
+  if (data.color !== undefined) vehicle.color = data.color || '';
+  if (data.year !== undefined) vehicle.year = data.year || undefined;
+  vehicle.customer = nextCustomerId;
+
+  try {
+    await vehicle.save();
+  } catch (err) {
+    if (err.code === 11000) {
+      throw new ApiError(409, `Vehicle ${nextPlate} is already registered`);
+    }
+    throw err;
+  }
+
+  return enrichVehicle(await vehicle.populate('customer'));
+}
+
+module.exports = { registerVehicle, searchVehicles, getVehicleById, updateVehicle, enrichVehicle };

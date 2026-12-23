@@ -87,7 +87,20 @@ export default function VehicleProfileScreen() {
         <View style={styles.summaryCard}>
           <View style={styles.summaryTop}>
             <NepaliPlate text={vehicle.registrationNumber} size="lg" />
-            <DueChip vehicle={vehicle} />
+            <View style={styles.summaryActions}>
+              <DueChip vehicle={vehicle} />
+              <Pressable
+                onPress={() =>
+                  router.push({ pathname: '/vehicles/[id]/edit-vehicle', params: { id: vehicleId } })
+                }
+                style={({ pressed }) => [styles.editVehicleBtn, pressed && styles.pressed]}
+                accessibilityRole="button"
+                accessibilityLabel="Edit vehicle and owner information"
+              >
+                <Ionicons name="create-outline" size={16} color={theme.colors.primary} />
+                <Text style={styles.editVehicleText}>Edit vehicle</Text>
+              </Pressable>
+            </View>
           </View>
           {!!details.length && <Text style={styles.details}>{details.join(' · ')}</Text>}
         </View>
@@ -104,6 +117,11 @@ export default function VehicleProfileScreen() {
               {!!customer.address && (
                 <Text style={styles.ownerAddress} numberOfLines={1}>
                   {customer.address}
+                </Text>
+              )}
+              {!!customer.notes && (
+                <Text style={styles.ownerAddress} numberOfLines={2}>
+                  {customer.notes}
                 </Text>
               )}
             </View>
@@ -211,6 +229,17 @@ const styles = StyleSheet.create({
     ...theme.shadow,
   },
   summaryTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: theme.spacing.sm },
+  summaryActions: { alignItems: 'flex-end', gap: theme.spacing.sm },
+  editVehicleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    minHeight: 38,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    backgroundColor: theme.colors.primarySoft,
+  },
+  editVehicleText: { fontSize: theme.fontSize.sm, fontWeight: '800', color: theme.colors.primary },
   plate: { flex: 1, fontSize: 24, fontWeight: '800', color: theme.colors.text, letterSpacing: 0.3 },
   details: { fontSize: theme.fontSize.md, color: theme.colors.textMuted, marginTop: 3 },
 
