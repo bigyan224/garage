@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth, useUser } from '@clerk/expo';
 import { router, useFocusEffect } from 'expo-router';
@@ -19,6 +19,13 @@ import TextField from '../components/TextField';
 import AppButton from '../components/AppButton';
 import DetailHeader from '../components/DetailHeader';
 import { theme } from '../theme';
+
+// Seller support contact (same as store-pos): tap the number to call,
+// or use the WhatsApp button which opens a chat via wa.me (977 = Nepal).
+const SUPPORT_PHONE = '9742906882';
+const SUPPORT_WHATSAPP_URL = `https://wa.me/977${SUPPORT_PHONE}?text=${encodeURIComponent(
+  'Namaste! I need help with GarageKhata.'
+)}`;
 
 function InfoRow({ icon, label, value }) {
   return (
@@ -287,21 +294,24 @@ export default function SettingsScreen() {
 
       <Text style={styles.section}>Garage help</Text>
       <View style={styles.card}>
-        <Text style={styles.helpTitle}>Searching a vehicle</Text>
-        <Text style={styles.helpText}>
-          Type the plate any way you like — old plates like “Ba 54 Pa 1234” (नेपालीमा पनि
-          “बा ५४ प १२३४”), new plates like “BAGMATI A AA 1234”. Spacing, dashes and case do
-          not matter.
-        </Text>
-        <Text style={styles.helpTitle}>Dates</Text>
-        <Text style={styles.helpText}>
-          Service dates are shown in Nepali date (Bikram Sambat) first, with the English
-          date below it — same as your paper register.
-        </Text>
-        <Text style={styles.helpTitle}>Same customer, new vehicle?</Text>
-        <Text style={styles.helpText}>
-          Registering with the same mobile number automatically reuses the customer record.
-        </Text>
+        <Pressable
+          onPress={() => void Linking.openURL(`tel:${SUPPORT_PHONE}`).catch(() => {})}
+          accessibilityRole="button"
+          accessibilityLabel={`Call ${SUPPORT_PHONE}`}
+          style={({ pressed }) => [styles.supportRow, pressed && styles.pressed]}
+        >
+          <Ionicons name="call-outline" size={22} color={theme.colors.primary} />
+          <Text style={styles.supportPhone}>{SUPPORT_PHONE}</Text>
+        </Pressable>
+        <Pressable
+          onPress={() => void Linking.openURL(SUPPORT_WHATSAPP_URL).catch(() => {})}
+          accessibilityRole="button"
+          accessibilityLabel="Chat on WhatsApp"
+          style={({ pressed }) => [styles.whatsAppButton, pressed && styles.pressed]}
+        >
+          <Ionicons name="logo-whatsapp" size={22} color="#FFFFFF" />
+          <Text style={styles.whatsAppLabel}>Chat on WhatsApp</Text>
+        </Pressable>
       </View>
 
       <Text style={styles.section}>About</Text>
@@ -377,6 +387,18 @@ const styles = StyleSheet.create({
   addGarageBtn: { minWidth: 84 },
   lastFieldInput: { marginBottom: 0 },
   pressed: { opacity: 0.8 },
-  helpTitle: { fontSize: theme.fontSize.md, fontWeight: '800', color: theme.colors.text, marginTop: theme.spacing.sm },
   helpText: { fontSize: theme.fontSize.md, color: theme.colors.textMuted, lineHeight: 22 },
+  supportRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm, paddingVertical: theme.spacing.sm },
+  supportPhone: { fontSize: theme.fontSize.lg, fontWeight: '800', color: theme.colors.text },
+  whatsAppButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: theme.spacing.sm,
+    backgroundColor: '#25D366',
+    borderRadius: theme.radius,
+    paddingVertical: theme.spacing.sm,
+    marginTop: theme.spacing.xs,
+  },
+  whatsAppLabel: { fontSize: theme.fontSize.md, fontWeight: '800', color: '#FFFFFF' },
 });
