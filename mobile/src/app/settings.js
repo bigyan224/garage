@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuth, useUser } from '@clerk/expo';
 import { router, useFocusEffect } from 'expo-router';
 import { useNetInfo } from '@react-native-community/netinfo';
+import * as Updates from 'expo-updates';
 import { API_BASE_URL, createGarage, getHealth } from '../api/client';
 import {
   clearLastClerkId,
@@ -332,6 +333,32 @@ export default function SettingsScreen() {
         <InfoRow icon="bicycle" label="App" value="Garage Management" />
         <InfoRow icon="information-circle" label="Version" value="1.0.0" />
         <InfoRow icon="location" label="Made for" value="Repair shops in Nepal" />
+        <InfoRow
+          icon="cloud-download-outline"
+          label="OTA update"
+          value={
+            Updates.isEnabled
+              ? Updates.isEmbeddedLaunch
+                ? 'Built-in (no OTA yet)'
+                : `Update ${Updates.updateId ? Updates.updateId.slice(0, 8) : '…'}`
+              : 'Built-in (Expo Go/dev)'
+          }
+        />
+        <InfoRow
+          icon="time-outline"
+          label="Update built"
+          value={
+            Updates.createdAt
+              ? new Date(Updates.createdAt).toLocaleString('en-GB')
+              : '—'
+          }
+        />
+        {Updates.isEnabled && !Updates.isEmbeddedLaunch && (
+          <Text style={styles.helpText}>
+            This OTA update (id above, first 8 chars) is running successfully.
+            Restart count since launch is tracked by the update system.
+          </Text>
+        )}
       </View>
       </ScrollView>
     </View>

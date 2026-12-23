@@ -10,6 +10,7 @@ import { Stack } from 'expo-router';
 import * as Updates from 'expo-updates';
 import { StatusBar } from 'expo-status-bar';
 import { theme } from '../theme';
+import UpdatePrompt from '../components/UpdatePrompt';
 import { initLocalStore } from '../data/localStore';
 import { setAuthTokenGetter, setConnectivityProvider } from '../api/client';
 import { useNetInfo } from '@react-native-community/netinfo';
@@ -61,15 +62,9 @@ function AuthTokenBridge() {
 }
 
 export default function RootLayout() {
-  const updates = Updates.useUpdates();
-
-  // OTA: an update downloaded on launch applies immediately instead of
-  // waiting for the next cold start. (No-ops in Expo Go / development.)
-  useEffect(() => {
-    if (updates.isUpdatePending && Updates.isEnabled) {
-      Updates.reloadAsync().catch(() => {});
-    }
-  }, [updates.isUpdatePending]);
+  // OTA: UpdatePrompt checks/downloads in the background during use and
+  // offers a one-tap restart when ready. Nothing auto-restarts the app
+  // mid-work. (No-ops in Expo Go / development.)
 
   useEffect(() => {
     (async () => {
@@ -89,6 +84,7 @@ export default function RootLayout() {
       <AuthTokenBridge />
       <>
         <StatusBar style="dark" />
+        <UpdatePrompt />
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.background } }}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="vehicles/[id]/index" />
