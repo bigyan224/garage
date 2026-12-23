@@ -365,6 +365,7 @@ export function calendarMonth(state, bsYear, bsMonth) {
     sales: 0,
     moneyReceived: 0,
     servicesCount: 0,
+    salesCount: 0,
   }));
 
   const bucket = (date, total, paid, isService) => {
@@ -376,6 +377,7 @@ export function calendarMonth(state, bsYear, bsMonth) {
     d.sales += total;
     d.moneyReceived += paid;
     if (isService) d.servicesCount += 1;
+    else d.salesCount += 1;
   };
 
   state.services.forEach((s) => bucket(s.serviceDate, serviceTotalOf(s), Number(s.amountPaid) || 0, true));
@@ -395,7 +397,18 @@ export function calendarMonth(state, bsYear, bsMonth) {
 
 export function dayServices(state, dateStr) {
   const m = String(dateStr || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!m) return { services: [], summary: { count: 0, salesAmount: 0, moneyReceived: 0, dueAmount: 0, expenses: 0 } };
+  const emptySummary = {
+    count: 0,
+    servicesCount: 0,
+    salesCount: 0,
+    expensesCount: 0,
+    transactions: 0,
+    salesAmount: 0,
+    moneyReceived: 0,
+    dueAmount: 0,
+    expenses: 0,
+  };
+  if (!m) return { services: [], sales: [], expensesList: [], entries: [], summary: emptySummary };
   const [, y, mo, d] = m.map(Number);
   const start = new Date(Date.UTC(y, mo - 1, d) - KATHMANDU_OFFSET_MS);
   const end = new Date(start.getTime() + DAY_MS);
@@ -404,13 +417,20 @@ export function dayServices(state, dateStr) {
     .filter((s) => inRange(s.serviceDate, start, end))
     .sort((a, b) => new Date(b.serviceDate) - new Date(a.serviceDate))
     .map((r) => denormService(state, r));
-  const sales = state.sales.filter((s) => inRange(s.date, start, end));
-  const expenses = state.expenses.filter((e) => inRange(e.date, start, end));
+  const sales = state.sales
+    .filter((s) => inRange(s.date, start, end))
+    .sort((a, b) => new Date(b.date) - new Date(a.date));
+  const expenses = state.expenses
+    .filter((e) => inRange(e.date, start, end))
+    .sort((a, b) => new Date(b.date) - new Date(a.date));
 
   const summary = {
+    ...emptySummary,
     count: services.length,
+    servicesCount: services.length,
     salesCount: sales.length,
-    transactions: services.length + sales.length,
+    expensesCount: expenses.length,
+    transactions: services.length + sales.length + expenses.length,
     salesAmount:
       services.reduce((s, r) => s + r.totalCost, 0) + sales.reduce((s, r) => s + saleTotalOf(r), 0),
     moneyReceived:
@@ -422,11 +442,72 @@ export function dayServices(state, dateStr) {
     expenses: expenses.reduce((s, e) => s + (Number(e.amount) || 0), 0),
   };
 
+  const entries = [
+    ...services.map((r) => ({
+      id: r._id,
+      type: 'service',
+      date: r.serviceDate,
+      title: r.vehicle?.registrationNumber || 'Service',
+      detail: r.customerComplaint || r.workPerformed || 'Service',
+      subtitle: [
+        r.vehicle?.customer?.name,
+        typeof r.odometerKm === 'number' ? `${r.odometerKm.toLocaleString('en-IN')} km` : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      customerName: r.vehicle?.customer?.name || '',
+      vehicleId: r.vehicle?._id || null,
+      vehicle: r.vehicle || null,
+      totalCost: r.totalCost,
+      amountPaid: Number(r.amountPaid) || 0,
+      dueAmount: r.dueAmount,
+      service: r,
+    })),
+    ...sales.map((s) => ({
+      id: s._id,
+      type: 'sale',
+      date: s.date,
+      title: s.itemName || 'Quick sale',
+      detail: s.customerName || 'Quick sale',
+      subtitle: [
+        `${s.quantity || 1} × Rs ${(Number(s.unitPrice) || 0).toLocaleString('en-IN')}`,
+        s.customerPhone || '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      customerName: s.customerName || '',
+      vehicleId: null,
+      vehicle: null,
+      totalCost: saleTotalOf(s),
+      amountPaid: Number(s.amountPaid) || 0,
+      dueAmount: Math.max(saleTotalOf(s) - (Number(s.amountPaid) || 0), 0),
+      sale: s,
+    })),
+    ...expenses.map((e) => ({
+      id: e._id,
+      type: 'expense',
+      date: e.date,
+      title: e.title || 'Expense',
+      detail: e.category || 'Expense',
+      subtitle: e.notes || '',
+      customerName: '',
+      vehicleId: null,
+      vehicle: null,
+      totalCost: Number(e.amount) || 0,
+      amountPaid: Number(e.amount) || 0,
+      dueAmount: 0,
+      expense: e,
+    })),
+  ].sort((a, b) => new Date(b.date) - new Date(a.date));
+
   return {
     date: dateStr,
     bs: formatBs(new Date(Date.UTC(y, mo - 1, d, 12))),
     summary,
+    entries,
     services,
+    sales,
+    expensesList: expenses,
   };
 }
 

@@ -39,6 +39,7 @@ async function getCalendarMonth(bsYear, bsMonth, garageId) {
     sales: 0,
     moneyReceived: 0,
     servicesCount: 0,
+    salesCount: 0,
   }));
 
   const base = await gf(garageId);
@@ -65,6 +66,7 @@ async function getCalendarMonth(bsYear, bsMonth, garageId) {
     if (!d) continue;
     d.sales += s.totalCost || 0;
     d.moneyReceived += s.amountPaid || 0;
+    d.salesCount += 1;
   }
 
   return {
@@ -132,7 +134,9 @@ async function getPeriodSummary({ period, bsYear, bsMonth, date, garageId }) {
   throw new ApiError(400, 'period must be day, month or year');
 }
 
-// Services of one AD calendar day (Kathmandu), plus day summary.
+// All report activity for one AD calendar day (Kathmandu): services,
+// quick sales, and expenses together (newest first), plus day summary.
+// `services` is retained for backward compatibility with older clients.
 async function getDayServices(dateStr, garageId) {
   const m = String(dateStr || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!m) throw new ApiError(400, 'Query ?date=YYYY-MM-DD is required');
@@ -145,8 +149,12 @@ async function getDayServices(dateStr, garageId) {
     ServiceRecord.find({ ...base, serviceDate: { $gte: start, $lt: end } })
       .sort({ serviceDate: -1, createdAt: -1 })
       .populate({ path: 'vehicle', populate: { path: 'customer' } }),
-    Expense.find({ ...base, date: { $gte: start, $lt: end } }).select('amount'),
-    Sale.find({ ...base, date: { $gte: start, $lt: end } }).select('totalCost amountPaid'),
+    Expense.find({ ...base, date: { $gte: start, $lt: end } })
+      .sort({ date: -1, createdAt: -1 })
+      .lean(),
+    Sale.find({ ...base, date: { $gte: start, $lt: end } })
+      .sort({ date: -1, createdAt: -1 })
+      .lean(),
   ]);
 
   const dayDate = new Date(Date.UTC(y, mo - 1, d, 12));
@@ -155,20 +163,94 @@ async function getDayServices(dateStr, garageId) {
   const svcDue = services.reduce((s, r) => s + Math.max((r.totalCost || 0) - (r.amountPaid || 0), 0), 0);
   const summary = {
     count: services.length,
+    servicesCount: services.length,
     salesCount: daySales.length,
-    transactions: services.length + daySales.length,
+    expensesCount: expenses.length,
+    transactions: services.length + daySales.length + expenses.length,
     salesAmount: svcSales + daySales.reduce((s, r) => s + (r.totalCost || 0), 0),
     moneyReceived: svcReceived + daySales.reduce((s, r) => s + (r.amountPaid || 0), 0),
     dueAmount: svcDue + daySales.reduce((s, r) => s + Math.max((r.totalCost || 0) - (r.amountPaid || 0), 0), 0),
     expenses: expenses.reduce((s, e) => s + (e.amount || 0), 0),
   };
 
+  const entries = [
+    ...services.map((r) => ({
+      id: r._id,
+      type: 'service',
+      date: r.serviceDate,
+      title: r.vehicle?.registrationNumber || 'Service',
+      detail:
+        r.customerComplaint ||
+        r.workPerformed ||
+        (r.vehicle?.customer?.name ? `${r.vehicle.customer.name} service` : 'Service'),
+      subtitle: [
+        r.vehicle?.customer?.name,
+        typeof r.odometerKm === 'number' ? `${r.odometerKm.toLocaleString('en-IN')} km` : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      customerName: r.vehicle?.customer?.name || '',
+      customerPhone: r.vehicle?.customer?.phone || '',
+      vehicleId: r.vehicle?._id || null,
+      vehicle: r.vehicle || null,
+      totalCost: r.totalCost || 0,
+      amountPaid: r.amountPaid || 0,
+      dueAmount: Math.max((r.totalCost || 0) - (r.amountPaid || 0), 0),
+      service: r,
+    })),
+    ...daySales.map((s) => ({
+      id: s._id,
+      type: 'sale',
+      date: s.date,
+      title: s.itemName || 'Quick sale',
+      detail: s.customerName || 'Quick sale',
+      subtitle: [
+        `${s.quantity || 1} × ${formatMoney(s.unitPrice || 0)}`,
+        s.customerPhone || '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      customerName: s.customerName || '',
+      customerPhone: s.customerPhone || '',
+      vehicleId: null,
+      vehicle: null,
+      totalCost: s.totalCost || 0,
+      amountPaid: s.amountPaid || 0,
+      dueAmount: Math.max((s.totalCost || 0) - (s.amountPaid || 0), 0),
+      sale: s,
+    })),
+    ...expenses.map((e) => ({
+      id: e._id,
+      type: 'expense',
+      date: e.date,
+      title: e.title || 'Expense',
+      detail: e.category || 'Expense',
+      subtitle: e.notes || '',
+      customerName: '',
+      customerPhone: '',
+      vehicleId: null,
+      vehicle: null,
+      totalCost: e.amount || 0,
+      amountPaid: e.amount || 0,
+      dueAmount: 0,
+      expense: e,
+    })),
+  ].sort((a, b) => new Date(b.date) - new Date(a.date));
+
   return {
     date: `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
     bs: formatBs(dayDate),
     summary,
+    entries,
+    // Backward compatible with clients that read `services`.
     services,
+    sales: daySales,
+    expensesList: expenses,
   };
+}
+
+function formatMoney(n) {
+  return `Rs ${Number(n || 0).toLocaleString('en-IN')}`;
 }
 
 module.exports = { getCalendarMonth, getDayServices, getPeriodSummary };

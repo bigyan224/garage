@@ -126,14 +126,14 @@ export default function ReportsScreen() {
 
   const selectedWeekday =
     WEEKDAY_NAMES[bsToAd(selected.year, selected.month, selected.day).getUTCDay()];
-  const dayServices = dayData?.services || [];
+  const dayEntries = dayData?.entries || [];
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <MonthSelector bsMonth={viewMonth} onChange={setViewMonth} />
 
       <View style={styles.calendarCard}>
-        <Text style={styles.cardHint}>Tap a date to see its services</Text>
+        <Text style={styles.cardHint}>Tap a date to see services, sales & expenses</Text>
         <View style={styles.weekdayRow}>
           {WEEKDAYS.map((w) => (
             <Text key={w} style={styles.weekday}>
@@ -284,57 +284,92 @@ export default function ReportsScreen() {
       )}
 
       {panel === 'day' && (!dayData ? (
-        <LoadingState message="Loading services…" />
-      ) : dayServices.length === 0 ? (
+        <LoadingState message="Loading today's reports…" />
+      ) : dayEntries.length === 0 ? (
         <View style={styles.emptyCard}>
-          <EmptyState message="No services on this date." />
+          <EmptyState message="No services, sales or expenses on this date." />
         </View>
       ) : (
-        dayServices.map((r) => {
-          const due = r.dueAmount ?? Math.max((r.totalCost || 0) - (r.amountPaid || 0), 0);
-          return (
-            <Pressable
-              key={r._id}
-              onPress={() =>
-                r.vehicle &&
-                router.push({ pathname: '/vehicles/[id]', params: { id: r.vehicle._id } })
-              }
-              style={({ pressed }) => [styles.dayRow, pressed && styles.pressed]}
-            >
+        dayEntries.map((entry) => {
+          const due = entry.dueAmount ?? Math.max((entry.totalCost || 0) - (entry.amountPaid || 0), 0);
+          const isExpense = entry.type === 'expense';
+          const typeLabel = entry.type === 'service' ? 'SERVICE' : entry.type === 'sale' ? 'SALE' : 'EXPENSE';
+          const typeStyle =
+            entry.type === 'service'
+              ? styles.typeService
+              : entry.type === 'sale'
+                ? styles.typeSale
+                : styles.typeExpense;
+          const typeTextStyle =
+            entry.type === 'service'
+              ? styles.typeServiceText
+              : entry.type === 'sale'
+                ? styles.typeSaleText
+                : styles.typeExpenseText;
+
+          const content = (
+            <>
               <View style={styles.dayRowText}>
-                <NepaliPlate text={r.vehicle?.registrationNumber || 'Vehicle'} size="sm" />
+                {entry.type === 'service' ? (
+                  <NepaliPlate text={entry.title || 'Vehicle'} size="sm" />
+                ) : (
+                  <Text style={styles.dayTitle} numberOfLines={1}>
+                    {entry.title}
+                  </Text>
+                )}
                 <Text style={styles.daySub} numberOfLines={1}>
-                  {r.customerComplaint || r.workPerformed || 'Service'}
-                  {typeof r.odometerKm === 'number' ? ` · ${r.odometerKm.toLocaleString('en-IN')} km` : ''}
+                  {entry.detail}
+                  {entry.subtitle ? ` · ${entry.subtitle}` : ''}
                 </Text>
               </View>
               <View style={styles.dayRowRight}>
-                <Text style={styles.dayTotal}>{formatNPR(r.totalCost)}</Text>
-                <View
-                  style={[
-                    styles.payChip,
-                    due > 0
-                      ? r.amountPaid > 0
-                        ? styles.payChipAmber
-                        : styles.payChipRed
-                      : styles.payChipGreen,
-                  ]}
-                >
-                  <Text
+                <View style={[styles.typeChip, typeStyle]}>
+                  <Text style={[styles.typeChipText, typeTextStyle]}>{typeLabel}</Text>
+                </View>
+                <Text style={[styles.dayTotal, isExpense && styles.dayTotalExpense]}>
+                  {isExpense ? `−${formatNPR(entry.totalCost)}` : formatNPR(entry.totalCost)}
+                </Text>
+                {!isExpense && (
+                  <View
                     style={[
-                      styles.payChipText,
+                      styles.payChip,
                       due > 0
-                        ? r.amountPaid > 0
-                          ? styles.payChipAmberText
-                          : styles.payChipRedText
-                        : styles.payChipGreenText,
+                        ? entry.amountPaid > 0
+                          ? styles.payChipAmber
+                          : styles.payChipRed
+                        : styles.payChipGreen,
                     ]}
                   >
-                    {due > 0 ? `${formatNPR(due)} due` : 'Paid'}
-                  </Text>
-                </View>
+                    <Text
+                      style={[
+                        styles.payChipText,
+                        due > 0
+                          ? entry.amountPaid > 0
+                            ? styles.payChipAmberText
+                            : styles.payChipRedText
+                          : styles.payChipGreenText,
+                      ]}
+                    >
+                      {due > 0 ? `${formatNPR(due)} due` : 'Paid'}
+                    </Text>
+                  </View>
+                )}
               </View>
+            </>
+          );
+
+          return entry.vehicleId ? (
+            <Pressable
+              key={`${entry.type}-${entry.id}`}
+              onPress={() => router.push({ pathname: '/vehicles/[id]', params: { id: entry.vehicleId } })}
+              style={({ pressed }) => [styles.dayRow, pressed && styles.pressed]}
+            >
+              {content}
             </Pressable>
+          ) : (
+            <View key={`${entry.type}-${entry.id}`} style={styles.dayRow}>
+              {content}
+            </View>
           );
         })
       ))}
@@ -426,10 +461,19 @@ const styles = StyleSheet.create({
     ...theme.shadow,
   },
   dayRowText: { flex: 1 },
-  dayPlate: { fontSize: theme.fontSize.md, fontWeight: '800', color: theme.colors.primaryDark },
+  dayTitle: { fontSize: theme.fontSize.md, fontWeight: '800', color: theme.colors.primaryDark },
   daySub: { fontSize: theme.fontSize.sm, color: theme.colors.textMuted, marginTop: 2 },
   dayRowRight: { alignItems: 'flex-end', gap: 4 },
+  typeChip: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
+  typeChipText: { fontSize: 10, fontWeight: '800', letterSpacing: 0.4 },
+  typeService: { backgroundColor: theme.colors.primarySoft },
+  typeServiceText: { color: theme.colors.primary },
+  typeSale: { backgroundColor: theme.colors.successSoft },
+  typeSaleText: { color: theme.colors.success },
+  typeExpense: { backgroundColor: theme.colors.errorBackground },
+  typeExpenseText: { color: theme.colors.error },
   dayTotal: { fontSize: theme.fontSize.md, fontWeight: '800', color: theme.colors.text },
+  dayTotalExpense: { color: theme.colors.error },
   payChip: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
   payChipGreen: { backgroundColor: theme.colors.successSoft },
   payChipAmber: { backgroundColor: theme.colors.warningSoft },

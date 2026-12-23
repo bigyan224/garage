@@ -305,6 +305,22 @@ test('reports calendar heat by BS day + day services list', skipOpts, async () =
     const ours = day.body.data.services.find((s) => s._id === recId);
     assert.ok(ours, 'created record present in day list');
     assert.ok(day.body.data.summary.salesAmount >= 1000);
+
+    // Day entries include quick sales too (combined chronological list).
+    const sale = await req('POST', '/api/v1/sales', {
+      itemName: 'Reports Day Sale',
+      quantity: 1,
+      unitPrice: 777,
+      amountPaid: 777,
+      date: '2026-09-20',
+    });
+    assert.equal(sale.status, 201, JSON.stringify(sale.body));
+    createdSaleIds.push(sale.body.data.sale._id);
+    const day2 = await req('GET', '/api/v1/reports/day?date=2026-09-20');
+    const saleEntry = (day2.body.data.entries || []).find((e) => e.type === 'sale');
+    assert.ok(saleEntry, 'quick sale present in unified day entries');
+    assert.equal(saleEntry.title, 'Reports Day Sale');
+    assert.ok(day2.body.data.sales.some((s) => s._id === sale.body.data.sale._id));
   } finally {
     await ServiceRecord.deleteOne({ _id: recId });
   }
