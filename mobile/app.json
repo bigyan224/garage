@@ -35,7 +35,7 @@
     },
     "updates": {
       "enabled": true,
-      "url": "https://u.expo.dev/00000000-0000-0000-0000-000000000000",
+      "url": "https://u.expo.dev/ec77cde2-af90-43f3-9521-77d2de6b080d",
       "checkAutomatically": "ON_LOAD",
       "fallbackToCacheTimeout": 0
     },
@@ -44,8 +44,14 @@
     },
     "extra": {
       "eas": {
-        "projectId": "00000000-0000-0000-0000-000000000000"
+        "projectId": "ec77cde2-af90-43f3-9521-77d2de6b080d"
+      },
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
       }
-    }
+    },
+    "owner": "bigyan224"
   }
 }
