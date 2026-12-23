@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import * as Linking from 'expo-linking';
@@ -21,7 +21,16 @@ function errMsg(e, fallback) {
 }
 
 export default function SignInScreen() {
+  const { isSignedIn } = useAuth();
   const { isLoaded: signInLoaded, signIn, setActive } = useSignIn();
+
+  // Any successful auth (password, code, or Google) lands here: leave
+  // the sign-in screen immediately instead of stranding the user on it.
+  useEffect(() => {
+    if (isSignedIn) {
+      router.replace('/');
+    }
+  }, [isSignedIn]);
   const { isLoaded: signUpLoaded, signUp, setActive: setActiveUp } = useSignUp();
   const { isLoaded: authLoaded } = useAuth();
   const { startOAuthFlow } = useOAuth({ strategy: 'oauth_google' });

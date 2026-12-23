@@ -43,12 +43,20 @@ async function requireAuth(req, res, next) {
     try {
       let user = await User.findOne({ clerkId: auth.userId });
       if (!user) {
-        // First sign-in for this Clerk user: claim the default garage so
-        // the existing shop data becomes theirs (pre-auth migration path).
-        const def = await ensureDefaultGarage();
+        // First sign-in: every account gets its OWN garage. The default
+        // garage (legacy single-shop data incl. seed/demo records) is
+        // claimed ONLY by the account whose clerkId matches
+        // DEFAULT_GARAGE_OWNER_ID — everyone else starts empty, so demo
+        // data can never leak into another account's shop.
+        const claimed = process.env.DEFAULT_GARAGE_OWNER_ID === auth.userId;
+        const garageId = claimed ? (await ensureDefaultGarage())._id : undefined;
+        const Garage = require('../models/Garage');
+        const garage = garageId
+          ? await Garage.findById(garageId)
+          : await Garage.create({ name: 'My Garage', isDefault: false });
         user = await User.create({
           clerkId: auth.userId,
-          garageId: def._id,
+          garageId: garage._id,
           role: 'owner',
         });
       }

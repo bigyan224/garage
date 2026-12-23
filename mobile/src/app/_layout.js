@@ -30,23 +30,26 @@ function AuthTokenBridge() {
     return () => setAuthTokenGetter(null);
   }, [getToken]);
   // Account partition switching (store-pos pattern): signed-in -> that
-  // account's partition; signed-out (explicit) -> device partition with
-  // its saved data still visible offline. Clerk load failure keeps the
-  // last account's partition instead of blanking to device data.
+  // account's partition; signed-out -> device partition. Passive session
+  // expiry is detected (loaded + no user): keep the account partition and
+  // never fall back to device data mid-session — that was the cross-
+  // account leak. Explicit Sign out is the only path back to device.
   const accountKeyRef = useRef(null);
+  const signedOutRef = useRef(false);
   useEffect(() => {
     if (!isLoaded) return;
-    let target;
     if (userId) {
-      target = userId;
-    } else if (accountKeyRef.current && accountKeyRef.current !== '__device__') {
-      // Passive sign-out while an account partition is active: keep it.
+      signedOutRef.current = false;
+      accountKeyRef.current = userId;
+      activateAccount(userId).catch(() => {});
       return;
-    } else {
-      target = '__device__';
     }
-    accountKeyRef.current = target;
-    activateAccount(target).catch(() => {});
+    // Loaded + signed out: passive expiry — stay in current partition.
+    if (!signedOutRef.current && accountKeyRef.current && accountKeyRef.current !== '__device__') {
+      return;
+    }
+    accountKeyRef.current = '__device__';
+    activateAccount('__device__').catch(() => {});
   }, [isLoaded, userId]);
   useEffect(() => {
     setConnectivityProvider(() => net.isConnected !== false);

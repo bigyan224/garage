@@ -245,6 +245,13 @@ export function getActiveAccountKey() {
   return activeAccountKey;
 }
 
+// Explicit sign-out entry point: move to the device partition without
+// touching the account partition on disk (it returns intact on re-login).
+export async function switchToDevicePartition() {
+  if (activeAccountKey === DEVICE_ACCOUNT) return;
+  await activateAccount(DEVICE_ACCOUNT);
+}
+
 export function isDevicePartition() {
   return activeAccountKey === DEVICE_ACCOUNT;
 }

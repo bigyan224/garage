@@ -11,6 +11,7 @@ import {
   refreshGarages,
   resetQuarantinedOps,
   switchGarage,
+  switchToDevicePartition,
   syncNow,
   useLocalState,
 } from '../data/localStore';
@@ -138,6 +139,10 @@ export default function SettingsScreen() {
               title="Sign out"
               variant="secondary"
               onPress={async () => {
+                // Explicit sign-out: switch to the device partition FIRST
+                // (so the bridge never treats this as passive expiry and
+                // keeps showing account data), then sign out.
+                await switchToDevicePartition();
                 await clearLastClerkId();
                 await signOut();
               }}
