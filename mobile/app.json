@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Garage",
+    "name": "GarageKhata",
     "slug": "garage",
     "scheme": "garage",
     "version": "1.0.0",
@@ -33,8 +33,8 @@
         "expo-splash-screen",
         {
           "image": "./assets/splash-icon.png",
-          "resizeMode": "contain",
-          "backgroundColor": "#F4F6FA"
+          "resizeMode": "cover",
+          "backgroundColor": "#123E6E"
         }
       ]
     ],
