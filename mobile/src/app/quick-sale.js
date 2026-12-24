@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { createSale } from '../data/localStore';
 import AppButton from '../components/AppButton';
 import DetailHeader from '../components/DetailHeader';
+import PaymentModeSwitch from '../components/PaymentModeSwitch';
 import TextField from '../components/TextField';
 import { ErrorBanner } from '../components/StateViews';
 import { theme } from '../theme';
@@ -11,27 +12,35 @@ import { formatNPR } from '../utils/format';
 
 export default function QuickSaleScreen() {
   const [itemName, setItemName] = useState('');
-  const [quantity, setQuantity] = useState('1');
-  const [unitPrice, setUnitPrice] = useState('');
+  const [amount, setAmount] = useState('');
   const [amountPaid, setAmountPaid] = useState('');
+  const [paymentMode, setPaymentMode] = useState('paid');
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const total = (Number(quantity) || 0) * (Number(unitPrice) || 0);
+  const total = Number(amount) || 0;
 
   async function onSubmit() {
     setError('');
-    if (!itemName.trim()) return setError('Item name is required.');
-    if (!(Number(unitPrice) > 0)) return setError('Enter a valid price.');
+    if (!(Number(amount) > 0)) return setError('Enter the sale amount.');
+    if (paymentMode === 'credit' && amountPaid.trim() && Number(amountPaid) > total) {
+      return setError('Amount received cannot be more than the sale amount.');
+    }
     setSaving(true);
     try {
       await createSale({
+        // Item name is optional — many counter sales are recorded by amount only.
         itemName: itemName.trim(),
-        quantity: Number(quantity) || 1,
-        unitPrice: Number(unitPrice),
-        amountPaid: amountPaid.trim() ? Number(amountPaid) : undefined,
+        quantity: 1,
+        unitPrice: Number(amount),
+        amountPaid:
+          paymentMode === 'paid'
+            ? undefined
+            : amountPaid.trim()
+              ? Number(amountPaid)
+              : 0,
         customerName: customerName.trim(),
         customerPhone: customerPhone.trim(),
       });
@@ -49,38 +58,30 @@ export default function QuickSaleScreen() {
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
         <ErrorBanner message={error} />
         <TextField
-          label="Item"
+          label="Item (optional)"
           placeholder="e.g. Helmet, Engine oil, Mirror"
           value={itemName}
           onChangeText={setItemName}
         />
-        <View style={styles.row}>
-          <View style={styles.half}>
-            <TextField
-              label="Qty"
-              value={quantity}
-              onChangeText={setQuantity}
-              keyboardType="number-pad"
-            />
-          </View>
-          <View style={styles.half}>
-            <TextField
-              label="Price each (Rs)"
-              value={unitPrice}
-              onChangeText={setUnitPrice}
-              keyboardType="decimal-pad"
-              placeholder="0"
-            />
-          </View>
-        </View>
         <TextField
-          label="Amount received (Rs)"
-          hint="Leave blank if full payment received today."
-          value={amountPaid}
-          onChangeText={setAmountPaid}
+          label="Amount (Rs)"
+          value={amount}
+          onChangeText={setAmount}
           keyboardType="decimal-pad"
-          placeholder={total ? String(total) : '0'}
+          placeholder="0"
         />
+        <Text style={styles.label}>Payment</Text>
+        <PaymentModeSwitch value={paymentMode} onChange={setPaymentMode} />
+        {paymentMode === 'credit' && (
+          <TextField
+            label="Amount received now (Rs)"
+            hint="Optional — leave 0 if nothing received yet."
+            value={amountPaid}
+            onChangeText={setAmountPaid}
+            keyboardType="decimal-pad"
+            placeholder="0"
+          />
+        )}
         <TextField label="Customer name (optional)" value={customerName} onChangeText={setCustomerName} />
         <TextField
           label="Customer mobile (optional)"
@@ -102,8 +103,7 @@ export default function QuickSaleScreen() {
 const styles = StyleSheet.create({
   wrapper: { flex: 1, backgroundColor: theme.colors.background },
   container: { padding: theme.spacing.lg, backgroundColor: theme.colors.background },
-  row: { flexDirection: 'row', gap: theme.spacing.sm },
-  half: { flex: 1 },
+  label: { fontSize: theme.fontSize.md, fontWeight: '700', color: theme.colors.text, marginBottom: theme.spacing.sm },
   totalRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',

@@ -94,6 +94,19 @@ test('unknown action and bad days are rejected', () => {
   assert.throws(() => applyPlanAction({}, 'extend', 0, NOW), /Days must be/);
 });
 
+test('grace days surface in the plan payload', () => {
+  const p = planOf({ trialEndsAt: days(-1), subscriptionEndsAt: days(1), graceDaysUsed: 2 }, NOW);
+  assert.equal(p.onGrace, true);
+  assert.equal(p.graceDaysUsed, 2);
+  assert.equal(p.graceRemaining, 1);
+  assert.equal(p.locked, false);
+});
+
+test('admin extend resets grace usage', () => {
+  const patch = applyPlanAction({ subscriptionEndsAt: days(1), graceDaysUsed: 2 }, 'extend', 30, NOW);
+  assert.equal(patch.graceDaysUsed, 0);
+});
+
 test('admin clerk bypasses the lock in the payload', () => {
   const prev = process.env.ADMIN_CLERK_IDS;
   process.env.ADMIN_CLERK_IDS = 'user_admin_1';

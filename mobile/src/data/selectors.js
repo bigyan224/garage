@@ -38,6 +38,9 @@ export function joinVehicle(state, vehicle) {
 }
 
 export function serviceTotalOf(r) {
+  if (r.totalAmount !== undefined && r.totalAmount !== null) {
+    return Math.round(Number(r.totalAmount) * 100) / 100;
+  }
   const parts = (r.partsUsed || []).reduce(
     (s, p) => s + (Number(p.quantity) || 0) * (Number(p.unitPrice) || 0),
     0
@@ -237,7 +240,7 @@ export function recentTransactions(state, limit = 8) {
       type: 'sale',
       date: s.date,
       dateBS: safeFormat(s.date),
-      label: s.itemName,
+      label: s.itemName || 'Quick sale',
       detail: s.customerName || 'Quick sale',
       vehicleId: null,
       amount: saleTotalOf(s),
@@ -328,7 +331,7 @@ export function pendingDues(state) {
             date: s.date,
             dateBS: safeFormat(s.date),
             ageDays: Math.floor((todayStart - new Date(s.date)) / DAY_MS),
-            label: s.itemName,
+            label: s.itemName || 'Quick sale',
             detail: s.customerName || 'Quick sale',
             customerName: s.customerName || '',
             customerPhone: s.customerPhone || '',

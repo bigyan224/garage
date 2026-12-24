@@ -6,7 +6,8 @@ const saleSchema = new mongoose.Schema(
   {
     garage: { type: mongoose.Schema.Types.ObjectId, ref: 'Garage', index: true },
     clientId: { type: String, unique: true, sparse: true },
-    itemName: { type: String, required: true, trim: true },
+    // Optional: mechanics often record a counter sale by amount only.
+    itemName: { type: String, trim: true, default: '' },
     quantity: { type: Number, default: 1, min: 0 },
     unitPrice: { type: Number, default: 0, min: 0 }, // NPR
     totalCost: { type: Number, default: 0, min: 0 }, // computed: qty x price

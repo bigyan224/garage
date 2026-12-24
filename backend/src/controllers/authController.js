@@ -1,5 +1,7 @@
 const asyncHandler = require('../utils/asyncHandler');
 const authService = require('../services/authService');
+const garageService = require('../services/garageService');
+const ApiError = require('../utils/ApiError');
 const { subscriptionPayload } = require('../services/subscriptionService');
 
 // GET /auth/me is exempt from the subscription gate: a locked garage
@@ -16,4 +18,16 @@ const getMe = asyncHandler(async (req, res) => {
   });
 });
 
-module.exports = { getMe };
+// POST /auth/grace-extend: lock-screen "+1 day" (exempt from the
+// subscription gate — it is the way OUT of the lock for expired
+// garages, capped server-side; suspended garages are refused).
+const graceExtend = asyncHandler(async (req, res) => {
+  if (!req.user) throw new ApiError(401, 'Sign in required');
+  const garage = await garageService.extendGraceDay(req.user.garageId);
+  res.json({
+    success: true,
+    data: { garage, subscription: subscriptionPayload(garage, { clerkId: req.user.clerkId }) },
+  });
+});
+
+module.exports = { getMe, graceExtend };

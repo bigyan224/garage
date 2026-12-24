@@ -27,8 +27,12 @@ const serviceRecordSchema = new mongoose.Schema(
     customerComplaint: { type: String, trim: true, default: '' },
     workPerformed: { type: String, trim: true, default: '' },
     partsUsed: { type: [partSchema], default: [] },
-    labourCharge: { type: Number, default: 0, min: 0 }, // NPR
-    // Computed server-side on every validate: parts subtotal + labour.
+    labourCharge: { type: Number, default: 0, min: 0 }, // NPR (legacy priced-parts flow)
+    // Explicit bill total for the name-only parts flow (quick-add part
+    // names + one total amount). When set, it is the bill total.
+    totalAmount: { type: Number, min: 0 }, // NPR
+    // Computed server-side on every validate: totalAmount if set,
+    // else parts subtotal + labour (legacy records).
     totalCost: { type: Number, default: 0, min: 0 }, // NPR
     status: {
       type: String,
@@ -58,6 +62,10 @@ const serviceRecordSchema = new mongoose.Schema(
 );
 
 serviceRecordSchema.pre('validate', function () {
+  if (this.totalAmount !== undefined && this.totalAmount !== null) {
+    this.totalCost = Math.round(this.totalAmount * 100) / 100;
+    return;
+  }
   const partsTotal = (this.partsUsed || []).reduce(
     (sum, p) => sum + (p.quantity || 0) * (p.unitPrice || 0),
     0

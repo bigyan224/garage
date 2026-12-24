@@ -15,7 +15,7 @@ async function createSale(data, garageId) {
   return Sale.create({
     garage: garageId || undefined,
     clientId: data.clientId || undefined,
-    itemName: data.itemName,
+    itemName: data.itemName || '',
     quantity: data.quantity || 1,
     unitPrice: data.unitPrice || 0,
     amountPaid: data.amountPaid, // undefined -> defaults to full total in model

@@ -6,7 +6,13 @@ const { subscriptionPayload } = require('../services/subscriptionService');
 // has ended or the garage was suspended by the admin. The mobile app
 // turns this into the full-screen lock (support call/WhatsApp); data is
 // never deleted, access resumes the moment the admin extends the plan.
-const EXEMPT_EXACT = new Set(['/api/v1/health', '/api/v1/auth/me', '/api/v1/garages']);
+const EXEMPT_EXACT = new Set([
+  '/api/v1/health',
+  '/api/v1/auth/me',
+  // Lock-screen "+1 day" grace extension — the way out of the lock.
+  '/api/v1/auth/grace-extend',
+  '/api/v1/garages',
+]);
 const EXEMPT_PREFIXES = ['/api/v1/health/', '/api/v1/admin'];
 
 function isExempt(req) {

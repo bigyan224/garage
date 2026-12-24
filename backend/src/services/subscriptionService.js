@@ -5,6 +5,9 @@ const ApiError = require('../utils/ApiError');
 // whether a garage is locked, they only render what we compute here.
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TRIAL_DAYS = 15;
+// How many 1-day self-extensions a locked (expired, not suspended)
+// garage may claim from its lock screen before it must truly renew.
+const MAX_GRACE_DAYS = 3;
 const LIFETIME_END = new Date('2100-01-01T00:00:00.000Z');
 
 function toDate(value) {
@@ -50,10 +53,16 @@ function planOf(garage, now = new Date()) {
     ? Math.ceil((planEndsAt.getTime() - now.getTime()) / DAY_MS)
     : null;
 
+  const graceDaysUsed = Math.max(0, Number(garage?.graceDaysUsed) || 0);
   return {
     plan,
     locked,
     suspended,
+    // Running on borrowed grace time: unlocked, but only because the
+    // owner claimed lock-screen extensions (reset on any admin renewal).
+    onGrace: !locked && graceDaysUsed > 0 && plan === 'active',
+    graceDaysUsed,
+    graceRemaining: Math.max(MAX_GRACE_DAYS - graceDaysUsed, 0),
     trialEndsAt: trialEndsAt ? trialEndsAt.toISOString() : null,
     subscriptionEndsAt: subscriptionEndsAt ? subscriptionEndsAt.toISOString() : null,
     planEndsAt: planEndsAt ? planEndsAt.toISOString() : null,
@@ -102,14 +111,15 @@ function applyPlanAction(garage, action, days, now = new Date(), endsAt) {
       return {
         subscriptionEndsAt: new Date(base + n * DAY_MS),
         suspended: false,
+        graceDaysUsed: 0,
       };
     }
     case 'lifetime':
-      return { subscriptionEndsAt: LIFETIME_END, suspended: false };
+      return { subscriptionEndsAt: LIFETIME_END, suspended: false, graceDaysUsed: 0 };
     case 'set-end': {
       const end = toDate(endsAt || days);
       if (!end) throw new ApiError(400, 'A valid end date is required');
-      return { subscriptionEndsAt: end, suspended: false };
+      return { subscriptionEndsAt: end, suspended: false, graceDaysUsed: 0 };
     }
     case 'suspend':
       return { suspended: true };
@@ -120,6 +130,7 @@ function applyPlanAction(garage, action, days, now = new Date(), endsAt) {
           suspended: false,
           trialEndsAt: trialEndsAtFromNow(now),
           subscriptionEndsAt: null,
+          graceDaysUsed: 0,
         };
       }
       return { suspended: false };
@@ -130,6 +141,7 @@ function applyPlanAction(garage, action, days, now = new Date(), endsAt) {
         trialEndsAt: new Date(now.getTime() + n * DAY_MS),
         subscriptionEndsAt: null,
         suspended: false,
+        graceDaysUsed: 0,
       };
     }
     case 'end-trial':
@@ -143,6 +155,7 @@ function applyPlanAction(garage, action, days, now = new Date(), endsAt) {
 
 module.exports = {
   TRIAL_DAYS,
+  MAX_GRACE_DAYS,
   DAY_MS,
   LIFETIME_END,
   toDate,

@@ -226,6 +226,10 @@ function kickSync() {
 }
 
 function serviceTotalOf(s) {
+  // Name-only parts flow: the explicit total amount is the bill total.
+  if (s.totalAmount !== undefined && s.totalAmount !== null) {
+    return Math.round(Number(s.totalAmount) * 100) / 100;
+  }
   const parts = (s.partsUsed || []).reduce(
     (sum, p) => sum + (Number(p.quantity) || 0) * (Number(p.unitPrice) || 0),
     0
@@ -292,10 +296,14 @@ function normalizeSubscription(me) {
   const endsAt = g.subscriptionEndsAt || g.trialEndsAt || null;
   const locked =
     g.suspended === true || (Boolean(endsAt) && new Date(endsAt) <= new Date());
+  const graceDaysUsed = Math.max(0, Number(g.graceDaysUsed) || 0);
   return {
     plan: locked ? 'expired' : g.subscriptionEndsAt ? 'active' : 'trial',
     locked,
     suspended: Boolean(g.suspended),
+    onGrace: !locked && graceDaysUsed > 0 && Boolean(g.subscriptionEndsAt),
+    graceDaysUsed,
+    graceRemaining: Math.max(3 - graceDaysUsed, 0),
     trialEndsAt: g.trialEndsAt || null,
     subscriptionEndsAt: g.subscriptionEndsAt || null,
     planEndsAt: endsAt,
@@ -364,6 +372,25 @@ export async function refreshGarages() {
   }
   await persist();
   return state.garages;
+}
+
+// Lock-screen "+1 day": asks the server for one grace day, adopts the
+// returned subscription (which clears the lock), and resumes syncing
+// queued work. Server enforces the cap and the no-suspended rule.
+export async function extendGraceDay() {
+  const data = await api.graceExtend();
+  if (data?.garage) {
+    state.garages = [data.garage];
+    if (data.garage._id && data.garage._id !== state.activeGarageId) {
+      state.activeGarageId = data.garage._id;
+      api.setActiveGarageId(data.garage._id);
+    }
+  }
+  adoptSubscription(data);
+  needsFreshPull = true;
+  await persist();
+  kickSync();
+  return state.subscription;
 }
 
 // Retained for future multi-garage-per-account support; the current
@@ -554,6 +581,10 @@ export async function createService(vehicleIdParam, payload) {
     workPerformed: '',
     partsUsed: payload.partsUsed || [],
     labourCharge: Number(payload.labourCharge) || 0,
+    totalAmount:
+      payload.totalAmount !== undefined && payload.totalAmount !== null
+        ? Number(payload.totalAmount)
+        : undefined,
     status: payload.status || 'in-progress',
     amountPaid: Number(payload.amountPaid) || 0,
     lastPaymentDate: Number(payload.amountPaid) > 0 ? new Date().toISOString() : null,
@@ -628,7 +659,7 @@ export async function createSale(payload) {
     _id: genId('tmp_sale'),
     clientId,
     garage: state.activeGarageId || undefined,
-    itemName: payload.itemName,
+    itemName: payload.itemName || '',
     quantity: Number(payload.quantity) || 1,
     unitPrice: Number(payload.unitPrice) || 0,
     customerName: payload.customerName || '',

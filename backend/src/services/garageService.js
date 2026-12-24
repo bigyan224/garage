@@ -1,6 +1,12 @@
 const Garage = require('../models/Garage');
 const ApiError = require('../utils/ApiError');
-const { trialEndsAtFromNow } = require('./subscriptionService');
+const {
+  trialEndsAtFromNow,
+  planOf,
+  toDate,
+  MAX_GRACE_DAYS,
+  DAY_MS,
+} = require('./subscriptionService');
 
 // Backfill for garages created before plans existed (and a safety net
 // for the legacy default garage): first touch after this feature lands
@@ -81,6 +87,34 @@ async function renameGarage(garageId, ownerClerkId, name) {
   return garage;
 }
 
+// Self-service lock-screen extension: a garage that locked through
+// natural expiry may claim +1 day of paid time, up to MAX_GRACE_DAYS
+// times per expiry. Suspended garages (admin stop) can never use it.
+// Any admin renewal resets graceDaysUsed (see applyPlanAction).
+async function extendGraceDay(garageId) {
+  const garage = await Garage.findById(garageId);
+  if (!garage) throw new ApiError(404, 'Garage not found');
+  if (garage.suspended) {
+    throw new ApiError(403, 'This garage has been suspended. Contact support to restore access.');
+  }
+  const plan = planOf(garage);
+  if (!plan.locked) throw new ApiError(400, 'Your plan is still active — no extension needed');
+  const used = Math.max(0, Number(garage.graceDaysUsed) || 0);
+  if (used >= MAX_GRACE_DAYS) {
+    throw new ApiError(403, 'Grace extensions used up. Please contact support to renew your plan.');
+  }
+  const now = new Date();
+  const base = Math.max(
+    now.getTime(),
+    (toDate(garage.trialEndsAt) || new Date(0)).getTime(),
+    (toDate(garage.subscriptionEndsAt) || new Date(0)).getTime()
+  );
+  garage.subscriptionEndsAt = new Date(base + DAY_MS);
+  garage.graceDaysUsed = used + 1;
+  await garage.save();
+  return garage;
+}
+
 async function getGarageById(id) {
   const garage = await Garage.findById(id);
   if (!garage) throw new ApiError(404, 'Garage not found');
@@ -93,5 +127,6 @@ module.exports = {
   getOrCreateGarageForUser,
   listGaragesForUser,
   renameGarage,
+  extendGraceDay,
   getGarageById,
 };

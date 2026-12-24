@@ -72,9 +72,12 @@ export default function ServiceRecordCard({
       {parts.map((p, i) => (
         <View key={i} style={styles.partRow}>
           <Text style={styles.partName}>
-            {p.name} × {p.quantity}
+            {p.name}
+            {Number(p.quantity) > 1 ? ` × ${p.quantity}` : ''}
           </Text>
-          <Text style={styles.partPrice}>{formatNPR(p.quantity * p.unitPrice)}</Text>
+          {Number(p.quantity) * Number(p.unitPrice) > 0 && (
+            <Text style={styles.partPrice}>{formatNPR(p.quantity * p.unitPrice)}</Text>
+          )}
         </View>
       ))}
       {!!record.labourCharge && (

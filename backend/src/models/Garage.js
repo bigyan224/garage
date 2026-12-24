@@ -17,6 +17,10 @@ const garageSchema = new mongoose.Schema(
     trialEndsAt: { type: Date, default: null },
     subscriptionEndsAt: { type: Date, default: null },
     suspended: { type: Boolean, default: false },
+    // Self-service grace days claimed from the lock screen after expiry
+    // (capped in subscriptionService). Reset whenever the admin
+    // extends/renews the plan.
+    graceDaysUsed: { type: Number, default: 0, min: 0 },
   },
   { timestamps: true }
 );

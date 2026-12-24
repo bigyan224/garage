@@ -19,6 +19,7 @@ import TextField from '../components/TextField';
 import AppButton from '../components/AppButton';
 import DetailHeader from '../components/DetailHeader';
 import { theme } from '../theme';
+import { formatBs } from '../utils/nepaliDate';
 
 // Seller support contact (same as store-pos): tap the number to call,
 // or use the WhatsApp button which opens a chat via wa.me (977 = Nepal).
@@ -112,6 +113,39 @@ export default function SettingsScreen() {
     }
   }
 
+  const subscription = localState.subscription;
+  const planLabel = !subscription
+    ? '—'
+    : subscription.suspended
+      ? 'Suspended'
+      : subscription.locked
+        ? 'Expired'
+        : subscription.onGrace
+          ? 'Grace period'
+          : subscription.plan === 'active'
+            ? 'Active (paid)'
+            : subscription.plan === 'trial'
+              ? 'Free trial'
+              : '—';
+  let planEndsLabel = '—';
+  if (subscription?.planEndsAt) {
+    try {
+      const bs = formatBs(new Date(subscription.planEndsAt));
+      planEndsLabel = `${bs.bsString} (${bs.adString})`;
+    } catch {
+      planEndsLabel = new Date(subscription.planEndsAt).toLocaleDateString('en-GB');
+    }
+  }
+  const planTimeLeft = !subscription
+    ? 'Connect internet to check'
+    : subscription.locked
+      ? 'Expired'
+      : subscription.daysLeft === null || subscription.daysLeft === undefined
+        ? '—'
+        : subscription.daysLeft <= 0
+          ? 'Ends today'
+          : `${subscription.daysLeft} day(s) left`;
+
   return (
     <View style={styles.wrapper}>
       <DetailHeader title="Settings" />
@@ -178,6 +212,26 @@ export default function SettingsScreen() {
               style={styles.checkBtn}
             />
           </>
+        )}
+      </View>
+
+      <Text style={styles.section}>Plan</Text>
+      <View style={styles.card}>
+        <InfoRow icon="reader-outline" label="Plan" value={planLabel} />
+        <InfoRow icon="calendar-outline" label="Access until" value={planEndsLabel} />
+        <InfoRow icon="time-outline" label="Time left" value={planTimeLeft} />
+        {!!subscription?.onGrace && (
+          <InfoRow
+            icon="hourglass-outline"
+            label="Grace days left"
+            value={`${subscription.graceRemaining ?? 0} of 3`}
+          />
+        )}
+        {!!subscription?.onGrace && (
+          <Text style={styles.helpText}>
+            You are running on extra grace time from the lock screen. Subscribe now —
+            call or WhatsApp us from Garage help below — before it ends and the app locks again.
+          </Text>
         )}
       </View>
 

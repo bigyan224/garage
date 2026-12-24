@@ -5,13 +5,14 @@ import * as WebBrowser from 'expo-web-browser';
 // redirect) at app entry — must run outside any screen component.
 WebBrowser.maybeCompleteAuthSession();
 import { tokenCache } from "@clerk/expo/token-cache";
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Stack } from 'expo-router';
 import * as Updates from 'expo-updates';
 import { StatusBar } from 'expo-status-bar';
 import { theme } from '../theme';
 import UpdatePrompt from '../components/UpdatePrompt';
 import SubscriptionLockedScreen from '../components/SubscriptionLockedScreen';
+import GraceWarningBanner from '../components/GraceWarningBanner';
 import { initLocalStore, useLocalState } from '../data/localStore';
 import { setAuthTokenGetter, setConnectivityProvider } from '../api/client';
 import { useNetInfo } from '@react-native-community/netinfo';
@@ -68,7 +69,9 @@ function AuthTokenBridge() {
 // device (signed-out) partition has no subscription and never locks.
 function AppGate() {
   const state = useLocalState();
+  const [graceDismissed, setGraceDismissed] = useState(false);
   const locked = Boolean(state.subscription?.locked && !state.subscription?.isAdmin);
+  const onGrace = Boolean(state.subscription?.onGrace && !state.subscription?.isAdmin);
   if (locked) {
     return (
       <>
@@ -82,6 +85,9 @@ function AppGate() {
     <>
       <StatusBar style="dark" />
       <UpdatePrompt />
+      {onGrace && !graceDismissed && (
+        <GraceWarningBanner subscription={state.subscription} onDismiss={() => setGraceDismissed(true)} />
+      )}
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.background } }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="vehicles/[id]/index" />

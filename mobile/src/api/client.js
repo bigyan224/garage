@@ -223,6 +223,12 @@ export function getAuthMe() {
   return request('/auth/me');
 }
 
+// Lock-screen "+1 day": server grants one grace day (capped, never
+// for suspended garages) and returns the fresh subscription payload.
+export function graceExtend() {
+  return request('/auth/grace-extend', { method: 'POST' });
+}
+
 export function pullSyncAll() {
   return request('/sync/all');
 }

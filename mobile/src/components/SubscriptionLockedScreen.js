@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@clerk/expo';
 import {
   clearLastClerkId,
+  extendGraceDay,
   refreshGarages,
   switchToDevicePartition,
   syncNow,
@@ -40,6 +41,29 @@ export default function SubscriptionLockedScreen() {
   const garageName = state.garages?.find((g) => g._id === state.activeGarageId)?.name || 'Your garage';
   const [checking, setChecking] = useState(false);
   const [checkError, setCheckError] = useState('');
+  const [extending, setExtending] = useState(false);
+  const [extendError, setExtendError] = useState('');
+
+  // Grace extensions: expired (never suspended) garages may claim +1 day
+  // from here, up to the server cap. Undefined remaining = older cached
+  // payload — let the server decide.
+  const graceRemaining = subscription?.graceRemaining;
+  const canExtend =
+    !subscription?.suspended && (graceRemaining === undefined || graceRemaining > 0);
+
+  async function onExtendOneDay() {
+    setExtending(true);
+    setExtendError('');
+    try {
+      await extendGraceDay();
+      // Subscription clears the lock in local state -> AppGate swaps
+      // back to the app (with the grace warning banner).
+    } catch (e) {
+      setExtendError(e.message || 'Could not extend. Please contact us to renew.');
+    } finally {
+      setExtending(false);
+    }
+  }
 
   let endLabel = '';
   if (subscription?.planEndsAt) {
@@ -83,6 +107,26 @@ export default function SubscriptionLockedScreen() {
       <Text style={styles.message}>{messageFor(subscription, garageName)}</Text>
       {!!endLabel && <Text style={styles.endLabel}>{endLabel}</Text>}
       {!!checkError && <Text style={styles.error}>{checkError}</Text>}
+      {!!extendError && <Text style={styles.error}>{extendError}</Text>}
+
+      {canExtend ? (
+        <>
+          <Pressable
+            onPress={() => void onExtendOneDay()}
+            accessibilityRole="button"
+            accessibilityLabel="Extend one day"
+            style={({ pressed }) => [styles.graceButton, pressed && styles.pressed]}
+          >
+            <Ionicons name="hourglass-outline" size={22} color="#FFFFFF" />
+            <Text style={styles.buttonLabel}>{extending ? 'Extending…' : 'Extend 1 more day'}</Text>
+          </Pressable>
+          <Text style={styles.graceNote}>
+            {graceRemaining !== undefined
+              ? `1 extra day to finish your work. Grace days left: ${graceRemaining} of 3.`
+              : '1 extra day to finish your work.'}
+          </Text>
+        </>
+      ) : null}
 
       <Pressable
         onPress={() => void Linking.openURL(SUPPORT_WHATSAPP_URL).catch(() => {})}
@@ -173,5 +217,16 @@ const styles = StyleSheet.create({
   checkLabel: { fontSize: theme.fontSize.md, fontWeight: '700', color: theme.colors.primary },
   signOutButton: { alignItems: 'center', paddingVertical: theme.spacing.sm },
   signOutLabel: { fontSize: theme.fontSize.md, fontWeight: '700', color: theme.colors.textMuted },
+  graceButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: theme.spacing.sm,
+    backgroundColor: theme.colors.warning,
+    borderRadius: theme.radius,
+    paddingVertical: theme.spacing.md,
+    marginTop: theme.spacing.lg,
+  },
+  graceNote: { fontSize: theme.fontSize.sm, color: theme.colors.textMuted, textAlign: 'center', marginTop: theme.spacing.sm },
   pressed: { opacity: 0.8 },
 });

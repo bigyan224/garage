@@ -312,6 +312,8 @@ export default function GarageDetail({ id, onBack, onDeleted }) {
         <p className="muted" style={{ marginTop: 0 }}>
           Trial ends {fmtDate(g.trialEndsAt)} · Paid ends {fmtDate(g.subscriptionEndsAt)}
           {g.suspended ? ' · currently SUSPENDED (app locked)' : ''}
+          {g.onGrace ? ` · running on grace time (${g.graceDaysUsed} used, ${g.graceRemaining} left)` : ''}
+          {!g.suspended && g.graceDaysUsed > 0 && !g.onGrace ? ` · grace used: ${g.graceDaysUsed}/3` : ''}
         </p>
         <div className="toolbar">
           <button disabled={busy} onClick={() => runPlan('extend', { days: 15 })}>+15 days</button>

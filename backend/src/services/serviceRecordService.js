@@ -28,6 +28,7 @@ async function createServiceRecord(vehicleId, data, garageId) {
     workPerformed: data.workPerformed || '',
     partsUsed: data.partsUsed || [],
     labourCharge: data.labourCharge || 0,
+    totalAmount: data.totalAmount !== undefined ? data.totalAmount : undefined,
     status: data.status || undefined,
     amountPaid: data.amountPaid || 0,
     lastPaymentDate: data.amountPaid ? new Date() : undefined,
@@ -101,6 +102,7 @@ async function updateServiceRecord(vehicleId, recordId, data, garageId) {
   if (data.workPerformed !== undefined) record.workPerformed = data.workPerformed;
   if (data.partsUsed !== undefined) record.partsUsed = data.partsUsed;
   if (data.labourCharge !== undefined) record.labourCharge = data.labourCharge;
+  if (data.totalAmount !== undefined) record.totalAmount = data.totalAmount;
   if (data.notes !== undefined) record.notes = data.notes;
   if (data.amountPaid !== undefined) {
     if (Number(data.amountPaid) !== Number(record.amountPaid)) {

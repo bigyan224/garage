@@ -162,6 +162,38 @@ test('recording a payment extends the plan and can be deleted', async () => {
   assert.equal(removed.status, 200);
 });
 
+test('lock-screen grace extension grants +1 day, capped, never when suspended', async () => {
+  const { extendGraceDay } = require('../src/services/garageService');
+  const past = new Date(Date.now() - 86400000);
+  await Garage.updateOne(
+    { _id: garageId },
+    { $set: { trialEndsAt: past, subscriptionEndsAt: null, suspended: false, graceDaysUsed: 0 } }
+  );
+
+  const granted = await extendGraceDay(garageId);
+  assert.equal(granted.graceDaysUsed, 1);
+  assert.ok(new Date(granted.subscriptionEndsAt) > new Date());
+
+  // Still active -> no more grace needed.
+  await assert.rejects(() => extendGraceDay(garageId), /still active/);
+
+  // Simulate two more expiries, then the cap (3) must refuse.
+  await Garage.updateOne({ _id: garageId }, { $set: { subscriptionEndsAt: past } });
+  await extendGraceDay(garageId);
+  await Garage.updateOne({ _id: garageId }, { $set: { subscriptionEndsAt: past } });
+  await extendGraceDay(garageId);
+  await Garage.updateOne({ _id: garageId }, { $set: { subscriptionEndsAt: past } });
+  await assert.rejects(() => extendGraceDay(garageId), /Grace extensions used up/);
+
+  // Suspended by admin -> never self-extendable.
+  await Garage.updateOne(
+    { _id: garageId },
+    { $set: { suspended: true, graceDaysUsed: 0 } }
+  );
+  await assert.rejects(() => extendGraceDay(garageId), /suspended/);
+  await Garage.updateOne({ _id: garageId }, { $set: { suspended: false } });
+});
+
 test('overview and renewals respond', async () => {
   const ov = await req('GET', '/api/v1/admin/overview', { headers: KEY });
   assert.equal(ov.status, 200);

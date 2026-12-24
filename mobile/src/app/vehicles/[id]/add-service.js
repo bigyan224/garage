@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -6,6 +6,7 @@ import { createService } from '../../../data/localStore';
 import AppButton from '../../../components/AppButton';
 import BsDatePicker from '../../../components/BsDatePicker';
 import DetailHeader from '../../../components/DetailHeader';
+import PaymentModeSwitch from '../../../components/PaymentModeSwitch';
 import TextField from '../../../components/TextField';
 import { ErrorBanner } from '../../../components/StateViews';
 import { theme } from '../../../theme';
@@ -44,48 +45,53 @@ export default function AddServiceScreen() {
 
   const [bsDate, setBsDate] = useState(() => todayBs());
   const [odometerKm, setOdometerKm] = useState('');
-  const [labourCharge, setLabourCharge] = useState('');
+  const [selectedParts, setSelectedParts] = useState([]);
+  const [partName, setPartName] = useState('');
+  const [totalAmount, setTotalAmount] = useState('');
+  const [paymentMode, setPaymentMode] = useState('paid');
   const [amountPaid, setAmountPaid] = useState('');
-  const [status, setStatus] = useState('in-progress');
-  const [parts, setParts] = useState([{ key: 1, name: '', quantity: '1', unitPrice: '' }]);
-  const partKey = useRef(1);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
-  function updatePart(key, field, value) {
-    setParts((prev) => prev.map((p) => (p.key === key ? { ...p, [field]: value } : p)));
-  }
-  function addPart(name = '') {
-    partKey.current += 1;
-    setParts((prev) => [...prev, { key: partKey.current, name, quantity: '1', unitPrice: '' }]);
-  }
-  function removePart(key) {
-    setParts((prev) => (prev.length <= 1 ? prev : prev.filter((p) => p.key !== key)));
-  }
+  const total = Number(totalAmount) || 0;
 
-  const previewTotal =
-    parts.reduce((sum, p) => sum + (Number(p.quantity) || 0) * (Number(p.unitPrice) || 0), 0) +
-    (Number(labourCharge) || 0);
+  function togglePreset(name) {
+    setSelectedParts((prev) =>
+      prev.some((p) => p.toLowerCase() === name.toLowerCase())
+        ? prev.filter((p) => p.toLowerCase() !== name.toLowerCase())
+        : [...prev, name]
+    );
+  }
+  function addCustomPart() {
+    const name = partName.trim();
+    if (!name) return;
+    setSelectedParts((prev) =>
+      prev.some((p) => p.toLowerCase() === name.toLowerCase()) ? prev : [...prev, name]
+    );
+    setPartName('');
+  }
+  function removePart(name) {
+    setSelectedParts((prev) => prev.filter((p) => p !== name));
+  }
 
   async function onSubmit() {
     setError('');
-    const cleanParts = parts
-      .filter((p) => p.name.trim())
-      .map((p) => ({
-        name: p.name.trim(),
-        quantity: Number(p.quantity) || 1,
-        unitPrice: Number(p.unitPrice) || 0,
-      }));
-
+    if (!(total > 0)) return setError('Enter the total amount.');
+    if (paymentMode === 'credit' && amountPaid.trim() && Number(amountPaid) > total) {
+      return setError('Amount received cannot be more than the total amount.');
+    }
     setSaving(true);
     try {
       await createService(vehicleId, {
         serviceDate: toAdDateString(bsToAd(bsDate.year, bsDate.month, bsDate.day)),
         odometerKm: odometerKm.trim() ? Number(odometerKm) : undefined,
-        partsUsed: cleanParts,
-        labourCharge: Number(labourCharge) || 0,
-        status,
-        amountPaid: Number(amountPaid) || 0,
+        // Name-only parts record what was done/changed; the single
+        // total amount is the bill total (no per-part qty/price).
+        partsUsed: selectedParts.map((name) => ({ name, quantity: 1, unitPrice: 0 })),
+        labourCharge: 0,
+        totalAmount: total,
+        status: paymentMode === 'paid' ? 'completed' : 'in-progress',
+        amountPaid: paymentMode === 'paid' ? total : Number(amountPaid) || 0,
       });
       router.back();
     } catch (e) {
@@ -115,60 +121,60 @@ export default function AddServiceScreen() {
           />
         </SectionCard>
 
-        <SectionCard icon="construct" title="Parts & labour">
+        <SectionCard icon="construct" title="Work done">
           <Text style={styles.label}>Quick-add a part</Text>
           <View style={styles.partPresets}>
-            {PART_PRESETS.map((name) => (
-              <Pressable
-                key={name}
-                onPress={() => addPart(name)}
-                style={({ pressed }) => [styles.partPreset, pressed && styles.pressed]}
-              >
-                <Ionicons name="add" size={15} color={theme.colors.primary} />
-                <Text style={styles.partPresetText}>{name}</Text>
-              </Pressable>
-            ))}
+            {PART_PRESETS.map((name) => {
+              const selected = selectedParts.some((p) => p.toLowerCase() === name.toLowerCase());
+              return (
+                <Pressable
+                  key={name}
+                  onPress={() => togglePreset(name)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  style={({ pressed }) => [styles.partPreset, selected && styles.partPresetSelected, pressed && styles.pressed]}
+                >
+                  <Ionicons name={selected ? 'checkmark' : 'add'} size={15} color={selected ? '#FFFFFF' : theme.colors.primary} />
+                  <Text style={[styles.partPresetText, selected && styles.partPresetTextSelected]}>{name}</Text>
+                </Pressable>
+              );
+            })}
           </View>
 
-          {parts.map((p) => (
-            <View key={p.key} style={styles.partBox}>
-              <TextField
-                label="Part name"
-                value={p.name}
-                onChangeText={(v) => updatePart(p.key, 'name', v)}
-                placeholder="e.g. Engine oil, brake pad"
-              />
-              <View style={styles.partRow}>
-                <View style={styles.partHalf}>
-                  <TextField
-                    label="Qty"
-                    value={p.quantity}
-                    onChangeText={(v) => updatePart(p.key, 'quantity', v)}
-                    keyboardType="number-pad"
-                  />
-                </View>
-                <View style={styles.partHalf}>
-                  <TextField
-                    label="Price each (Rs)"
-                    value={p.unitPrice}
-                    onChangeText={(v) => updatePart(p.key, 'unitPrice', v)}
-                    keyboardType="decimal-pad"
-                    placeholder="0"
-                  />
-                </View>
-              </View>
-              {parts.length > 1 && (
-                <Pressable onPress={() => removePart(p.key)} style={styles.removeBtn}>
-                  <Text style={styles.removeLabel}>Remove part</Text>
+          <TextField
+            label="Add another part name"
+            value={partName}
+            onChangeText={setPartName}
+            placeholder="e.g. New chain set, battery"
+            onSubmitEditing={addCustomPart}
+          />
+          <Pressable onPress={addCustomPart} style={({ pressed }) => [styles.addPartBtn, pressed && styles.pressed]}>
+            <Ionicons name="add-circle-outline" size={18} color={theme.colors.primary} />
+            <Text style={styles.addPartLabel}>Add this part</Text>
+          </Pressable>
+
+          {selectedParts.length > 0 && (
+            <View style={styles.selectedWrap}>
+              {selectedParts.map((name) => (
+                <Pressable
+                  key={name}
+                  onPress={() => removePart(name)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remove ${name}`}
+                  style={({ pressed }) => [styles.selectedChip, pressed && styles.pressed]}
+                >
+                  <Text style={styles.selectedChipText}>{name}</Text>
+                  <Ionicons name="close-circle" size={16} color={theme.colors.primary} />
                 </Pressable>
-              )}
+              ))}
             </View>
-          ))}
+          )}
 
           <TextField
-            label="Labour charge (Rs)"
-            value={labourCharge}
-            onChangeText={setLabourCharge}
+            label="Total amount (Rs)"
+            hint="One total for parts + work done."
+            value={totalAmount}
+            onChangeText={setTotalAmount}
             keyboardType="decimal-pad"
             placeholder="0"
             inputStyle={styles.lastFieldInput}
@@ -176,40 +182,24 @@ export default function AddServiceScreen() {
         </SectionCard>
 
         <SectionCard icon="cash" title="Payment">
-          <Text style={styles.label}>Service status</Text>
-          <View style={styles.segmented}>
-            {[
-              { value: 'in-progress', label: 'In progress' },
-              { value: 'completed', label: 'Completed' },
-            ].map((s) => {
-              const selected = status === s.value;
-              return (
-                <Pressable
-                  key={s.value}
-                  onPress={() => setStatus(s.value)}
-                  style={[styles.segment, selected && styles.segmentSelected]}
-                >
-                  <Text style={[styles.segmentLabel, selected && styles.segmentLabelSelected]}>
-                    {s.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-          <TextField
-            label="Amount paid now (Rs)"
-            hint="Leave 0 if not paid yet — the rest stays as pending due."
-            value={amountPaid}
-            onChangeText={setAmountPaid}
-            keyboardType="decimal-pad"
-            placeholder="0"
-            inputStyle={styles.lastFieldInput}
-          />
+          <Text style={styles.label}>Payment</Text>
+          <PaymentModeSwitch value={paymentMode} onChange={setPaymentMode} />
+          {paymentMode === 'credit' && (
+            <TextField
+              label="Amount received now (Rs)"
+              hint="Optional — leave 0 if nothing received yet. The rest stays as pending due."
+              value={amountPaid}
+              onChangeText={setAmountPaid}
+              keyboardType="decimal-pad"
+              placeholder="0"
+              inputStyle={styles.lastFieldInput}
+            />
+          )}
         </SectionCard>
 
         <View style={styles.totalRow}>
           <Text style={styles.totalLabel}>Total</Text>
-          <Text style={styles.totalValue}>{formatNPR(previewTotal)}</Text>
+          <Text style={styles.totalValue}>{formatNPR(total)}</Text>
         </View>
 
         <AppButton title="Save service" onPress={onSubmit} loading={saving} />
@@ -254,34 +244,26 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
+  partPresetSelected: { backgroundColor: theme.colors.primary },
   partPresetText: { fontSize: theme.fontSize.sm, fontWeight: '700', color: theme.colors.primary },
+  partPresetTextSelected: { color: '#FFFFFF' },
   pressed: { opacity: 0.8 },
 
-  partBox: {
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    borderRadius: theme.radius,
-    padding: theme.spacing.md,
-    paddingBottom: theme.spacing.sm,
-    marginBottom: theme.spacing.sm,
-    backgroundColor: theme.colors.background,
-  },
-  partRow: { flexDirection: 'row', gap: theme.spacing.sm },
-  partHalf: { flex: 1 },
-  removeBtn: { alignSelf: 'flex-start', paddingVertical: theme.spacing.xs },
-  removeLabel: { color: theme.colors.error, fontSize: theme.fontSize.sm, fontWeight: '700' },
-
-  segmented: {
+  addPartBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: theme.spacing.xs, marginBottom: theme.spacing.md },
+  addPartLabel: { fontSize: theme.fontSize.md, fontWeight: '700', color: theme.colors.primary },
+  selectedWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm, marginBottom: theme.spacing.md },
+  selectedChip: {
     flexDirection: 'row',
-    backgroundColor: theme.colors.border,
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: theme.colors.primarySoft,
+    borderWidth: 1,
+    borderColor: theme.colors.primary,
     borderRadius: 999,
-    padding: 3,
-    marginBottom: theme.spacing.md,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
   },
-  segment: { flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 999 },
-  segmentSelected: { backgroundColor: theme.colors.surface },
-  segmentLabel: { fontSize: theme.fontSize.md, fontWeight: '700', color: theme.colors.textMuted },
-  segmentLabelSelected: { color: theme.colors.primary },
+  selectedChipText: { fontSize: theme.fontSize.sm, fontWeight: '700', color: theme.colors.primary },
 
   totalRow: {
     flexDirection: 'row',
