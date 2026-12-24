@@ -1,7 +1,7 @@
 const { clerkClient } = require('@clerk/express');
 const User = require('../models/User');
 const Garage = require('../models/Garage');
-const { ensureDefaultGarage, getOrCreateGarageForUser } = require('./garageService');
+const { ensureDefaultGarage, ensureTrialForGarage, getOrCreateGarageForUser } = require('./garageService');
 
 // GET /auth/me: the signed-in user + their garage. Provisions on first
 // call (store-pos ensureDefaultShop pattern): safe on every request —
@@ -14,14 +14,17 @@ async function getOrProvisionUser(clerkId) {
       garage = await getOrCreateGarageForUser(clerkId, { email: user.email, name: user.name });
       user.garageId = garage._id;
       await user.save();
-    } else if (!garage.ownerClerkId) {
-      try {
-        await Garage.updateOne(
-          { _id: garage._id, ownerClerkId: { $exists: false } },
-          { $set: { ownerClerkId: clerkId } }
-        );
-        garage.ownerClerkId = clerkId;
-      } catch {}
+    } else {
+      garage = await ensureTrialForGarage(garage);
+      if (!garage.ownerClerkId) {
+        try {
+          await Garage.updateOne(
+            { _id: garage._id, ownerClerkId: { $exists: false } },
+            { $set: { ownerClerkId: clerkId } }
+          );
+          garage.ownerClerkId = clerkId;
+        } catch {}
+      }
     }
     return { user, garage };
   }

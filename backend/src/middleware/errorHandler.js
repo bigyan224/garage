@@ -26,7 +26,12 @@ function errorHandler(err, req, res, next) {
   }
 
   if (statusCode === 500) console.error(err);
-  res.status(statusCode).json({ success: false, message });
+  // Locked-plan errors carry a machine-readable code + the subscription
+  // payload so the mobile app can show its lock screen immediately.
+  const extra = {};
+  if (err.code) extra.code = err.code;
+  if (err.subscription) extra.subscription = err.subscription;
+  res.status(statusCode).json({ success: false, message, ...extra });
 }
 
 module.exports = errorHandler;

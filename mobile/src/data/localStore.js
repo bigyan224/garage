@@ -24,6 +24,10 @@ const emptyState = () => ({
   pendingOps: [],
   lastSyncedAt: null,
   lastSyncError: null,
+  // Server-computed plan state for this account's garage (trial/active/
+  // expired). Persisted per partition so a known-expired garage stays
+  // locked even offline; null until first online contact.
+  subscription: null,
 });
 
 let state = emptyState();
@@ -55,6 +59,7 @@ function snapshotOf(accountKey, s) {
     pendingOps: s.pendingOps,
     garageId: s.activeGarageId,
     garages: s.garages,
+    subscription: s.subscription || null,
     lastSyncedAt: s.lastSyncedAt,
   };
 }
@@ -79,6 +84,7 @@ async function loadPartition(accountKey) {
       sales: parsed.sales || [],
       expenses: parsed.expenses || [],
       pendingOps: parsed.pendingOps || [],
+      subscription: parsed.subscription || null,
       lastSyncedAt: parsed.lastSyncedAt || null,
       lastSyncError: null,
     };
@@ -191,6 +197,7 @@ export async function initLocalStore() {
         sales: parsed.sales || [],
         expenses: parsed.expenses || [],
         pendingOps: parsed.pendingOps || [],
+        subscription: parsed.subscription || null,
         lastSyncedAt: parsed.lastSyncedAt || null,
         lastSyncError: null,
       };
@@ -274,6 +281,51 @@ export function canSyncNow() {
   return activeAccountKey !== DEVICE_ACCOUNT;
 }
 
+// ---------- subscription (trial/plan) state ----------
+
+// Prefer the server-computed payload from /auth/me; fall back to
+// deriving from the garage fields for older responses.
+function normalizeSubscription(me) {
+  if (me?.subscription) return me.subscription;
+  const g = me?.garage;
+  if (!g) return null;
+  const endsAt = g.subscriptionEndsAt || g.trialEndsAt || null;
+  const locked =
+    g.suspended === true || (Boolean(endsAt) && new Date(endsAt) <= new Date());
+  return {
+    plan: locked ? 'expired' : g.subscriptionEndsAt ? 'active' : 'trial',
+    locked,
+    suspended: Boolean(g.suspended),
+    trialEndsAt: g.trialEndsAt || null,
+    subscriptionEndsAt: g.subscriptionEndsAt || null,
+    planEndsAt: endsAt,
+    daysLeft: endsAt ? Math.ceil((new Date(endsAt) - Date.now()) / 86400000) : null,
+    isAdmin: Boolean(g.isAdmin),
+  };
+}
+
+function adoptSubscription(me) {
+  const sub = normalizeSubscription(me);
+  if (sub) state.subscription = sub;
+  return state.subscription;
+}
+
+export function isSubscriptionLockedError(e) {
+  return Boolean(e && (e.code === 'SUBSCRIPTION_LOCKED' || e.status === 402));
+}
+
+// Record a lock from a 402 payload (idempotent; never quarantines work —
+// pending ops simply wait until the plan is extended again).
+async function applyLockedError(e) {
+  if (e?.subscription) state.subscription = e.subscription;
+  state.lastSyncError = e?.message || 'Subscription expired';
+  await persist();
+}
+
+export function isLocked() {
+  return Boolean(state.subscription?.locked && !state.subscription?.isAdmin);
+}
+
 // ---------- garage (tenant) selection ----------
 
 // Ensures the phone knows its garage: asks the server who the signed-in
@@ -286,6 +338,7 @@ export async function bootstrapGarages() {
     const me = await api.getAuthMe();
     const garages = me?.garage ? [me.garage] : [];
     state.garages = garages;
+    adoptSubscription(me);
     if (me?.garage && me.garage._id !== state.activeGarageId) {
       state.activeGarageId = me.garage._id;
       api.setActiveGarageId(me.garage._id);
@@ -304,6 +357,7 @@ export async function refreshGarages() {
   const me = await api.getAuthMe();
   const garages = me?.garage ? [me.garage] : [];
   state.garages = garages;
+  adoptSubscription(me);
   if (me?.garage && !state.activeGarageId) {
     state.activeGarageId = me.garage._id;
     api.setActiveGarageId(me.garage._id);
@@ -870,6 +924,9 @@ export function syncNow() {
   syncPromise = (async () => {
     // Signed-out gate: never push/pull in the device partition.
     if (!canSyncNow()) return;
+    // Locked gate: an expired/suspended garage does no sync work at all
+    // (the server would 402 anyway). Pending ops wait untouched.
+    if (isLocked()) return;
     // Adopt this account's garage from /auth/me if we lost it (identity
     // comes from the signed-in user, never a shared default).
     if (!state.activeGarageId) {
@@ -879,6 +936,7 @@ export function syncNow() {
           state.activeGarageId = me.garage._id;
           api.setActiveGarageId(me.garage._id);
           state.garages = [me.garage];
+          adoptSubscription(me);
           needsFreshPull = true;
         }
       } catch {
@@ -893,8 +951,14 @@ export function syncNow() {
         state.lastSyncedAt = new Date().toISOString();
         state.lastSyncError = null;
       } catch (e) {
-        state.lastSyncError = e.message;
-        needsFreshPull = true;
+        if (isSubscriptionLockedError(e)) {
+          state.lastSyncError = e.message;
+          if (e.subscription) state.subscription = e.subscription;
+          needsFreshPull = true;
+        } else {
+          state.lastSyncError = e.message;
+          needsFreshPull = true;
+        }
       }
       await persist();
       return;
@@ -915,6 +979,12 @@ export function syncNow() {
       try {
         await pushOp(op);
       } catch (e) {
+        // Plan ended mid-sync: lock now, keep every pending op queued
+        // untouched (no fail counts, no quarantine) until renewal.
+        if (isSubscriptionLockedError(e)) {
+          await applyLockedError(e);
+          return;
+        }
         const status = e.status || 0;
         const isClientError = status >= 400 && status < 500;
 
@@ -961,6 +1031,10 @@ export function syncNow() {
       state.lastSyncError = null;
       clearRetry();
     } catch (e) {
+      if (isSubscriptionLockedError(e)) {
+        await applyLockedError(e);
+        return;
+      }
       state.lastSyncError = e.message;
       scheduleRetry();
     }

@@ -92,6 +92,10 @@ async function request(path, options = {}) {
   if (!res.ok || !body || body.success !== true) {
     const err = new Error((body && body.message) || `Server error (${res.status})`);
     err.status = res.status;
+    // Subscription-lock (402) payloads ride along so the local store can
+    // flip the app into its locked state without another round trip.
+    if (body && body.code) err.code = body.code;
+    if (body && body.subscription) err.subscription = body.subscription;
     throw err;
   }
   return body.data;

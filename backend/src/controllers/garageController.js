@@ -1,6 +1,7 @@
 const asyncHandler = require('../utils/asyncHandler');
 const garageService = require('../services/garageService');
 const ApiError = require('../utils/ApiError');
+const { subscriptionPayload } = require('../services/subscriptionService');
 
 // Single-garage-per-user model: list returns only the signed-in user's
 // own garage(s) (at most one today). No create/delete endpoints —
@@ -9,7 +10,11 @@ const listGarages = asyncHandler(async (req, res) => {
   if (!req.user) {
     return res.json({ success: true, data: { garages: [] } });
   }
-  const garages = await garageService.listGaragesForUser(req.user.clerkId);
+  const docs = await garageService.listGaragesForUser(req.user.clerkId);
+  const garages = docs.map((g) => ({
+    ...g.toJSON(),
+    subscription: subscriptionPayload(g, { clerkId: req.user.clerkId }),
+  }));
   res.json({ success: true, data: { garages } });
 });
 

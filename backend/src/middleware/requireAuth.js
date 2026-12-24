@@ -22,6 +22,9 @@ async function requireAuth(req, res, next) {
   // This middleware is mounted at the app root, so req.path is the full
   // path (/api/v1/health), not the router-local path (/).
   if (req.path === '/api/v1/health' || req.path.startsWith('/api/v1/health/')) return next();
+  // Admin API + admin page authenticate themselves (admin key or an
+  // allow-listed Clerk admin) — never the mobile-user gate.
+  if (req.path === '/admin' || req.path.startsWith('/api/v1/admin')) return next();
 
   const hasSecret = Boolean(process.env.CLERK_SECRET_KEY);
   if (!hasSecret) return next();

@@ -11,7 +11,8 @@ import * as Updates from 'expo-updates';
 import { StatusBar } from 'expo-status-bar';
 import { theme } from '../theme';
 import UpdatePrompt from '../components/UpdatePrompt';
-import { initLocalStore } from '../data/localStore';
+import SubscriptionLockedScreen from '../components/SubscriptionLockedScreen';
+import { initLocalStore, useLocalState } from '../data/localStore';
 import { setAuthTokenGetter, setConnectivityProvider } from '../api/client';
 import { useNetInfo } from '@react-native-community/netinfo';
 import { activateAccount, persistLastClerkId, readLastClerkId } from '../data/localStore';
@@ -61,6 +62,41 @@ function AuthTokenBridge() {
   return null;
 }
 
+// Subscription gate: a garage whose trial/plan ended (or that the
+// admin suspended) sees only the lock screen — no tabs, no data —
+// until the admin extends it and the user taps "check again". The
+// device (signed-out) partition has no subscription and never locks.
+function AppGate() {
+  const state = useLocalState();
+  const locked = Boolean(state.subscription?.locked && !state.subscription?.isAdmin);
+  if (locked) {
+    return (
+      <>
+        <StatusBar style="dark" />
+        <UpdatePrompt />
+        <SubscriptionLockedScreen />
+      </>
+    );
+  }
+  return (
+    <>
+      <StatusBar style="dark" />
+      <UpdatePrompt />
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.background } }}>
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="vehicles/[id]/index" />
+        <Stack.Screen name="vehicles/[id]/add-service" />
+        <Stack.Screen name="vehicles/[id]/edit-service" />
+        <Stack.Screen name="vehicles/[id]/edit-vehicle" />
+        <Stack.Screen name="quick-sale" />
+        <Stack.Screen name="add-expense" />
+        <Stack.Screen name="settings" />
+        <Stack.Screen name="sign-in" />
+      </Stack>
+    </>
+  );
+}
+
 export default function RootLayout() {
   // OTA: UpdatePrompt checks/downloads in the background during use and
   // offers a one-tap restart when ready. Nothing auto-restarts the app
@@ -82,21 +118,7 @@ export default function RootLayout() {
   return (
     <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
       <AuthTokenBridge />
-      <>
-        <StatusBar style="dark" />
-        <UpdatePrompt />
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.background } }}>
-          <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="vehicles/[id]/index" />
-          <Stack.Screen name="vehicles/[id]/add-service" />
-          <Stack.Screen name="vehicles/[id]/edit-service" />
-          <Stack.Screen name="vehicles/[id]/edit-vehicle" />
-          <Stack.Screen name="quick-sale" />
-          <Stack.Screen name="add-expense" />
-          <Stack.Screen name="settings" />
-          <Stack.Screen name="sign-in" />
-        </Stack>
-      </>
+      <AppGate />
     </ClerkProvider>
   );
 }

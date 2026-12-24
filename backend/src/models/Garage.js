@@ -10,6 +10,13 @@ const garageSchema = new mongoose.Schema(
     // current single-garage-per-user model). Unique+sparse so legacy
     // garages without an owner are unaffected.
     ownerClerkId: { type: String, unique: true, sparse: true, index: true },
+    // Plan (store-pos pattern, computed server-side in subscriptionService):
+    // new garages get a free trial ending at trialEndsAt; paid time lives
+    // in subscriptionEndsAt; suspended is the admin kill-switch. Data is
+    // never deleted on expiry — the API just stops serving it (402).
+    trialEndsAt: { type: Date, default: null },
+    subscriptionEndsAt: { type: Date, default: null },
+    suspended: { type: Boolean, default: false },
   },
   { timestamps: true }
 );
