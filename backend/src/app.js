@@ -1,7 +1,5 @@
 const express = require('express');
 const cors = require('cors');
-const fs = require('fs');
-const path = require('path');
 const config = require('./config');
 const healthRoutes = require('./routes/healthRoutes');
 const customerRoutes = require('./routes/customerRoutes');
@@ -26,18 +24,6 @@ const app = express();
 
 app.use(cors({ origin: config.corsOrigin === '*' ? true : config.corsOrigin.split(',') }));
 app.use(express.json());
-
-// Admin website (single-file page served by the API): the Clerk
-// publishable key is injected so the page can offer Clerk sign-in.
-app.get(['/admin', '/admin/'], (req, res) => {
-  const file = path.join(__dirname, '..', 'public', 'admin.html');
-  fs.readFile(file, 'utf8', (err, html) => {
-    if (err) return res.status(404).json({ success: false, message: 'Admin page not found' });
-    const publishableKey =
-      process.env.CLERK_PUBLISHABLE_KEY || process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY || '';
-    res.type('html').send(html.replaceAll('__CLERK_PUBLISHABLE_KEY__', publishableKey));
-  });
-});
 
 // Tenant scope must run before routes: header x-garage-id, else default garage.
 app.use(garageScope);

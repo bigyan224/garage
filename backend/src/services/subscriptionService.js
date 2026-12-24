@@ -93,7 +93,7 @@ function clampDays(days, fallback, max) {
 }
 
 // Admin plan actions -> the $set patch for a garage (pure; testable).
-function applyPlanAction(garage, action, days, now = new Date()) {
+function applyPlanAction(garage, action, days, now = new Date(), endsAt) {
   switch (action) {
     case 'extend': {
       const n = clampDays(days, 30, 3650);
@@ -106,6 +106,11 @@ function applyPlanAction(garage, action, days, now = new Date()) {
     }
     case 'lifetime':
       return { subscriptionEndsAt: LIFETIME_END, suspended: false };
+    case 'set-end': {
+      const end = toDate(endsAt || days);
+      if (!end) throw new ApiError(400, 'A valid end date is required');
+      return { subscriptionEndsAt: end, suspended: false };
+    }
     case 'suspend':
       return { suspended: true };
     case 'resume': {

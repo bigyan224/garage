@@ -58,6 +58,26 @@ test('admin routes refuse requests without the key', async () => {
   assert.equal(res.status, 401);
 });
 
+test('email + password login issues a token that opens the admin API', async () => {
+  const bad = await req('POST', '/api/v1/admin/login', {
+    body: { email: 'bigyanacharya224@gmail.com', password: 'wrong-password' },
+  });
+  assert.equal(bad.status, 401);
+
+  const login = await req('POST', '/api/v1/admin/login', {
+    body: { email: 'bigyanacharya224@gmail.com', password: 'admin224' },
+  });
+  assert.equal(login.status, 200);
+  const token = login.body.data.token;
+  assert.ok(token.split('.').length === 3);
+
+  const res = await req('GET', '/api/v1/admin/garages', {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(res.status, 200);
+  assert.ok(res.body.data.garages.some((g) => String(g._id) === String(garageId)));
+});
+
 test('admin key lists garages with plan + stats', async () => {
   const res = await req('GET', '/api/v1/admin/garages', { headers: KEY });
   assert.equal(res.status, 200);
@@ -96,9 +116,57 @@ test('garage detail returns stats and recent records', async () => {
   assert.equal(res.body.data.recentExpenses[0].title, 'Test expense');
 });
 
-test('admin page is served at /admin', async () => {
-  const res = await fetch(base + '/admin');
+test('set-end sets a custom plan end date', async () => {
+  const endsAt = new Date(Date.now() + 45 * 86400000).toISOString();
+  const res = await req('PATCH', `/api/v1/admin/garages/${garageId}/plan`, {
+    headers: KEY,
+    body: { action: 'set-end', endsAt },
+  });
   assert.equal(res.status, 200);
-  const html = await res.text();
-  assert.match(html, /GarageKhata Admin/);
+  assert.equal(res.body.data.garage.plan, 'active');
+  assert.equal(new Date(res.body.data.garage.subscriptionEndsAt).toISOString(), new Date(endsAt).toISOString());
+});
+
+test('garage info can be edited (minute control)', async () => {
+  const res = await req('PATCH', `/api/v1/admin/garages/${garageId}`, {
+    headers: KEY,
+    body: { phone: '9812345678', address: 'Kathmandu' },
+  });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.data.garage.phone, '9812345678');
+  assert.equal(res.body.data.garage.address, 'Kathmandu');
+});
+
+test('records endpoint lists garage data with pagination shape', async () => {
+  const res = await req('GET', `/api/v1/admin/garages/${garageId}/records?type=expenses`, { headers: KEY });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.data.total, 1);
+  assert.equal(res.body.data.items[0].title, 'Test expense');
+});
+
+test('recording a payment extends the plan and can be deleted', async () => {
+  const created = await req('POST', '/api/v1/admin/payments', {
+    headers: KEY,
+    body: { garageId: String(garageId), amount: 1200, days: 30, method: 'eSewa', note: 'test payment' },
+  });
+  assert.equal(created.status, 200);
+  assert.equal(created.body.data.payment.daysApplied, 30);
+  assert.equal(created.body.data.payment.amount, 1200);
+  const paymentId = created.body.data.payment._id;
+
+  const listed = await req('GET', `/api/v1/admin/payments?garageId=${garageId}`, { headers: KEY });
+  assert.equal(listed.status, 200);
+  assert.ok(listed.body.data.payments.some((p) => String(p._id) === String(paymentId)));
+
+  const removed = await req('DELETE', `/api/v1/admin/payments/${paymentId}`, { headers: KEY });
+  assert.equal(removed.status, 200);
+});
+
+test('overview and renewals respond', async () => {
+  const ov = await req('GET', '/api/v1/admin/overview', { headers: KEY });
+  assert.equal(ov.status, 200);
+  assert.ok(ov.body.data.garages >= 1);
+  const rn = await req('GET', '/api/v1/admin/renewals?withinDays=3650', { headers: KEY });
+  assert.equal(rn.status, 200);
+  assert.ok(Array.isArray(rn.body.data.garages));
 });

@@ -82,6 +82,13 @@ test('lifetime sets a far-future subscription', () => {
   assert.equal(patch.subscriptionEndsAt.getUTCFullYear(), 2100);
 });
 
+test('set-end sets a custom subscription end date', () => {
+  const patch = applyPlanAction({ trialEndsAt: days(-1) }, 'set-end', undefined, NOW, days(60));
+  assert.equal(patch.subscriptionEndsAt.getTime(), days(60).getTime());
+  assert.equal(patch.suspended, false);
+  assert.throws(() => applyPlanAction({}, 'set-end', undefined, NOW, 'not-a-date'), /valid end date/);
+});
+
 test('unknown action and bad days are rejected', () => {
   assert.throws(() => applyPlanAction({}, 'nope', 10, NOW), /Unknown plan action/);
   assert.throws(() => applyPlanAction({}, 'extend', 0, NOW), /Days must be/);
