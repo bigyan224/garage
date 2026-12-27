@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="GarageKhata field-leads workspace for garages and repair workshops in Butwal and Sainamaina, Rupandehi, Nepal. Runs fully offline in your browser.">
+  <title>GarageKhata Field Leads — Butwal &amp; Sainamaina</title>
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar" aria-label="Main navigation"></aside>
+    <div class="main">
+      <header class="topbar">
+        <div class="topbar-title">
+          <h1 id="pageTitle">Dashboard</h1>
+          <p id="pageSub">Loading…</p>
+        </div>
+        <div class="topbar-right">
+          <form class="global-search" id="globalSearchForm" role="search" autocomplete="off">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input id="globalSearch" type="search" placeholder="Search garages, phones, areas…" aria-label="Search leads">
+          </form>
+        </div>
+      </header>
+      <main class="content" id="view" tabindex="-1"></main>
+    </div>
+  </div>
+
+  <div class="overlay" id="overlay"></div>
+  <aside class="drawer" id="drawer" aria-hidden="true" aria-label="Lead details"></aside>
+  <div id="modalRoot"></div>
+  <div class="toast-wrap" id="toastWrap" aria-live="polite"></div>
+
+  <noscript>
+    <div style="padding:24px;font-family:sans-serif">This leads workspace needs JavaScript enabled. The data file is <code>assets/leads.json</code>.</div>
+  </noscript>
+
+  <script src="assets/leads-data.js"></script>
+  <script src="assets/core.js"></script>
+  <script src="assets/content.js"></script>
+  <script src="assets/views.js"></script>
+  <script src="assets/panels.js"></script>
+  <script src="assets/lead-ui.js"></script>
+  <script src="assets/events.js"></script>
+</body>
+</html>
