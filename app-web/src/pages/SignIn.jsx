@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { supabase, OAUTH_REDIRECT_URL } from '../supabase.js';
 import { PRIVACY_URL, TERMS_URL } from '../config.js';
 import { ErrorBanner, Field, PrimaryButton, SecondaryButton, TextInput } from '../components/ui.jsx';
+import GoogleG from '../components/GoogleG.jsx';
 
 export default function SignIn() {
   const [mode, setMode] = useState('sign-in');
@@ -123,7 +124,7 @@ export default function SignIn() {
         ) : (
           <>
             <button type="button" className="google-btn" onClick={handleGoogle}>
-              <span style={{ fontWeight: 800 }}>G</span> Continue with Google
+              <GoogleG size={20} /> Continue with Google
             </button>
             <Field label="Email">
               <TextInput type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@garage.com" autoComplete="email" />
