@@ -48,28 +48,27 @@ export default function TermsGate() {
       keyboardShouldPersistTaps="handled"
     >
       <Text style={styles.eyebrow}>{garageName}</Text>
-      <Text style={styles.title}>सेवाका सर्तहरू</Text>
+      <Text style={styles.title}>Terms of Service</Text>
       <Text style={styles.intro}>
-        GarageKhata प्रयोग गर्नुअघि कृपया हाम्रा सर्तहरू हेरेर स्वीकार गर्नुहोस्।
+        Please read and accept our terms before using GarageKhata.
       </Text>
 
       <View style={styles.card}>
         <Text style={styles.point}>
-          • १५ दिन निःशुल्क परीक्षण, त्यसपछि सदस्यता (नवीकरण विक्रेताबाट)। म्याद सकिए
-          रेकर्ड रोकिन्छ — मेटिँदैन, नवीकरणपछि फेरि खुल्छ।
+          • 15-day free trial, then a paid subscription (renew via the seller).
+          When it ends, records lock — they are never deleted and reopen after renewal.
         </Text>
         <Text style={styles.point}>
-          • तपाईंका रेकर्ड तपाईंका हुन्; अफलाइन काम र सिङ्कका लागि हाम्रा सर्भरमा
-          भण्डारण हुन्छन्।
+          • Your records are yours; they sync to our servers for offline work and backup.
         </Text>
         <Text style={styles.point}>
-          • बिलका विवरण र कर अनुपालन (PAN/VAT सहित) तपाईंको जिम्मेवारी हो।
+          • Bill accuracy and tax compliance (including PAN/VAT) are your responsibility.
         </Text>
         <Pressable onPress={openTerms} accessibilityRole="link">
-          <Text style={styles.link}>पूरा सेवाका सर्तहरू पढ्नुहोस् →</Text>
+          <Text style={styles.link}>Read the full Terms of Service →</Text>
         </Pressable>
         <Pressable onPress={openPrivacy} accessibilityRole="link">
-          <Text style={styles.link}>गोपनीयता नीति पढ्नुहोस् →</Text>
+          <Text style={styles.link}>Read the Privacy Policy →</Text>
         </Pressable>
       </View>
 
@@ -83,7 +82,7 @@ export default function TermsGate() {
           {checked ? <Ionicons name="checkmark" size={16} color="#FFFFFF" /> : null}
         </View>
         <Text style={styles.checkLabel}>
-          मैले सेवाका सर्तहरू र गोपनीयता नीति पढेँ र स्वीकार गरेँ।
+          I have read and agree to the Terms of Service and Privacy Policy.
         </Text>
       </Pressable>
 
@@ -100,7 +99,7 @@ export default function TermsGate() {
           pressed && styles.pressed,
         ]}
       >
-        <Text style={styles.agreeLabel}>{busy ? 'रेकर्ड गर्दैछ…' : 'स्वीकार छ — अगाडि बढ्नुहोस्'}</Text>
+        <Text style={styles.agreeLabel}>{busy ? 'Recording…' : 'I agree — continue'}</Text>
       </Pressable>
     </ScrollView>
   );
