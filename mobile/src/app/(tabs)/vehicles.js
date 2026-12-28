@@ -4,15 +4,17 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import AppButton from '../../components/AppButton';
 import VehicleCard from '../../components/VehicleCard';
+import ScooterIcon from '../../components/ScooterIcon';
 import { EmptyState, LoadingState } from '../../components/StateViews';
 import { isStoreLoaded, syncNow, useLocalState } from '../../data/localStore';
 import { searchLocalVehicles } from '../../data/selectors';
 import { theme } from '../../theme';
 
 const FILTERS = [
-  { value: 'all', label: 'All' },
-  { value: 'motorcycle', label: 'Motorcycles' },
-  { value: 'scooter', label: 'Scooters' },
+  { value: 'all', label: 'All', icon: 'grid-outline', tint: null, tintBorder: null },
+  { value: 'motorcycle', label: 'Motorcycles', icon: 'bicycle', tint: '#EFF6FF', tintBorder: '#BFDBFE' },
+  { value: 'scooter', label: 'Scooters', icon: 'speedometer-outline', tint: '#F0FDF4', tintBorder: '#BBF7D0' },
+  { value: 'car', label: 'Cars', icon: 'car-sport-outline', tint: '#FFF1F2', tintBorder: '#FECDD3' },
 ];
 
 export default function VehiclesTab() {
@@ -69,8 +71,25 @@ export default function VehiclesTab() {
               <Pressable
                 key={f.value}
                 onPress={() => setType(f.value)}
-                style={[styles.chip, selected && styles.chipSelected]}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                style={({ pressed }) => [
+                  styles.chip,
+                  selected && f.tint
+                    ? { backgroundColor: f.tint, borderColor: f.tintBorder }
+                    : selected && styles.chipSelected,
+                  pressed && styles.pressed,
+                ]}
               >
+                {f.value === 'scooter' ? (
+                  <ScooterIcon size={16} color={selected ? theme.colors.primary : theme.colors.textMuted} />
+                ) : (
+                  <Ionicons
+                    name={f.icon}
+                    size={15}
+                    color={selected ? theme.colors.primary : theme.colors.textMuted}
+                  />
+                )}
                 <Text style={[styles.chipLabel, selected && styles.chipLabelSelected]}>{f.label}</Text>
               </Pressable>
             );
@@ -191,6 +210,8 @@ const styles = StyleSheet.create({
   },
   chips: { flexDirection: 'row', gap: theme.spacing.xs, flexWrap: 'wrap', flex: 1 },
   chip: {
+    flexDirection: 'row',
+    gap: 5,
     minHeight: 36,
     borderRadius: 999,
     borderWidth: 1,
@@ -202,7 +223,7 @@ const styles = StyleSheet.create({
   },
   chipSelected: { backgroundColor: theme.colors.primary, borderColor: theme.colors.primary },
   chipLabel: { fontSize: 13, fontWeight: '700', color: theme.colors.textMuted },
-  chipLabelSelected: { color: '#FFFFFF' },
+  chipLabelSelected: { color: theme.colors.primary },
 
   addBtn: {
     flexDirection: 'row',

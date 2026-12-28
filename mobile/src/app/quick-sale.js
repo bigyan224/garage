@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { createSale } from '../data/localStore';
 import AppButton from '../components/AppButton';
@@ -9,6 +10,21 @@ import TextField from '../components/TextField';
 import { ErrorBanner } from '../components/StateViews';
 import { theme } from '../theme';
 import { formatNPR } from '../utils/format';
+
+// Counter-sale / consumable items sold over the counter in a normal
+// bike garage (NOT service-part names). Tap to fill the Item field.
+const SALE_PRESETS = [
+  'Bike wash',
+  'Engine oil',
+  'Helmet',
+  'Tube',
+  'Mirror',
+  'Chain lube',
+  'Battery',
+  'Clutch cable',
+  'Brake shoe',
+  'Air freshener',
+];
 
 export default function QuickSaleScreen() {
   const [itemName, setItemName] = useState('');
@@ -57,9 +73,31 @@ export default function QuickSaleScreen() {
       <DetailHeader title="Quick Sale" />
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
         <ErrorBanner message={error} />
+        <Text style={styles.label}>Quick add item</Text>
+        <View style={styles.presetWrap}>
+          {SALE_PRESETS.map((name) => {
+            const selected = itemName.trim().toLowerCase() === name.toLowerCase();
+            return (
+              <Pressable
+                key={name}
+                onPress={() => setItemName(selected ? '' : name)}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                style={({ pressed }) => [styles.presetChip, selected && styles.presetChipSelected, pressed && styles.pressed]}
+              >
+                <Ionicons
+                  name={selected ? 'checkmark' : 'add'}
+                  size={15}
+                  color={selected ? '#FFFFFF' : theme.colors.primary}
+                />
+                <Text style={[styles.presetText, selected && styles.presetTextSelected]}>{name}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
         <TextField
           label="Item (optional)"
-          placeholder="e.g. Helmet, Engine oil, Mirror"
+          placeholder="Or type your own item name"
           value={itemName}
           onChangeText={setItemName}
         />
@@ -104,6 +142,20 @@ const styles = StyleSheet.create({
   wrapper: { flex: 1, backgroundColor: theme.colors.background },
   container: { padding: theme.spacing.lg, backgroundColor: theme.colors.background },
   label: { fontSize: theme.fontSize.md, fontWeight: '700', color: theme.colors.text, marginBottom: theme.spacing.sm },
+  presetWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm, marginBottom: theme.spacing.md },
+  presetChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: theme.colors.primarySoft,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  presetChipSelected: { backgroundColor: theme.colors.primary },
+  presetText: { fontSize: theme.fontSize.sm, fontWeight: '700', color: theme.colors.primary },
+  presetTextSelected: { color: '#FFFFFF' },
+  pressed: { opacity: 0.8 },
   totalRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',

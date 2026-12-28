@@ -7,16 +7,13 @@ import { isNepalMobile, normalizeNepalPhone } from '../../utils/phone';
 import { normalizePlate } from '../../utils/normalizePlate';
 import AppButton from '../../components/AppButton';
 import NepaliPlate from '../../components/NepaliPlate';
+import VehicleTypeSwitch from '../../components/VehicleTypeSwitch';
 import TextField from '../../components/TextField';
 import { ErrorBanner } from '../../components/StateViews';
 import { theme } from '../../theme';
 
-const TYPES = [
-  { value: 'motorcycle', label: 'Motorcycle' },
-  { value: 'scooter', label: 'Scooter' },
-];
-
-const MAKES = ['Honda', 'Bajaj', 'Yamaha', 'TVS', 'Suzuki', 'Hero'];
+const MAKES_TWOWHEELER = ['Honda', 'Bajaj', 'Yamaha', 'TVS', 'Suzuki', 'Hero'];
+const MAKES_CAR = ['Suzuki', 'Hyundai', 'Tata', 'Mahindra', 'Kia', 'Toyota', 'Honda', 'Nissan'];
 const PLATE_EXAMPLES = ['Ba 54 Pa 1234', 'BAGMATI A AA 1234'];
 
 function SectionCard({ icon, title, children }) {
@@ -128,26 +125,11 @@ export default function RegisterVehicleScreen() {
         )}
 
         <Text style={styles.label}>Vehicle type</Text>
-        <View style={styles.segmented}>
-          {TYPES.map((t) => {
-            const selected = type === t.value;
-            return (
-              <Pressable
-                key={t.value}
-                onPress={() => setType(t.value)}
-                style={[styles.segment, selected && styles.segmentSelected]}
-              >
-                <Text style={[styles.segmentLabel, selected && styles.segmentLabelSelected]}>
-                  {t.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        <VehicleTypeSwitch value={type} onChange={setType} />
 
         <Text style={styles.label}>Make (company)</Text>
         <View style={styles.chips}>
-          {MAKES.map((m) => {
+          {(type === 'car' ? MAKES_CAR : MAKES_TWOWHEELER).map((m) => {
             const selected = make === m;
             return (
               <Pressable
@@ -233,17 +215,7 @@ const styles = StyleSheet.create({
   },
   exampleText: { fontSize: theme.fontSize.sm, fontWeight: '700', color: theme.colors.primary },
   platePreview: { alignItems: 'center', marginBottom: theme.spacing.md },
-  segmented: {
-    flexDirection: 'row',
-    backgroundColor: theme.colors.border,
-    borderRadius: 999,
-    padding: 3,
-    marginBottom: theme.spacing.md,
-  },
-  segment: { flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 999 },
-  segmentSelected: { backgroundColor: theme.colors.surface },
-  segmentLabel: { fontSize: theme.fontSize.md, fontWeight: '700', color: theme.colors.textMuted },
-  segmentLabelSelected: { color: theme.colors.primary },
+
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm, marginBottom: theme.spacing.md },
   chip: {
     borderWidth: 1,

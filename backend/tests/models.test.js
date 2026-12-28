@@ -52,10 +52,18 @@ test('vehicle rejects bad plate and bad type', async () => {
 
   const badType = new Vehicle({
     registrationNumber: 'BA1PA1',
-    type: 'car',
+    type: 'truck', // not a supported vehicle type
     customer: new mongoose.Types.ObjectId(),
   });
   await assert.rejects(() => badType.validate(), /enum/);
+
+  const car = new Vehicle({
+    registrationNumber: 'BAGMATI A AA 1234',
+    type: 'car',
+    customer: new mongoose.Types.ObjectId(),
+  });
+  await car.validate();
+  assert.equal(car.type, 'car');
 });
 
 test('service record total = parts + labour, computed server-side', async () => {

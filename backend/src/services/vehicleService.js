@@ -66,7 +66,7 @@ async function registerVehicle(data, garageId) {
 }
 
 function typeFilter(type) {
-  return type === 'motorcycle' || type === 'scooter' ? { type } : {};
+  return type === 'motorcycle' || type === 'scooter' || type === 'car' ? { type } : {};
 }
 
 // Attach last-service facts (odometer, next due = last service + 90 days)
@@ -113,7 +113,7 @@ function safeFormat(date) {
 }
 
 // Flexible search: plate (any formatting/script), customer name, or phone.
-// Optional type filter: 'motorcycle' | 'scooter'. Scoped to one garage.
+// Optional type filter: 'motorcycle' | 'scooter' | 'car'. Scoped to one garage.
 async function searchVehicles(q, type, garageId) {
   const filter = { ...typeFilter(type), ...(await garageScopeFilter(garageId)) };
   const query = typeof q === 'string' ? q.trim() : '';

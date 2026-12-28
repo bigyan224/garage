@@ -5,5 +5,7 @@ export function formatNPR(amount) {
 }
 
 export function vehicleTypeLabel(type) {
-  return type === 'scooter' ? 'Scooter' : 'Motorcycle';
+  if (type === 'scooter') return 'Scooter';
+  if (type === 'car') return 'Car';
+  return 'Motorcycle';
 }

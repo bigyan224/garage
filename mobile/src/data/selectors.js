@@ -135,7 +135,8 @@ export function getServiceById(state, recordId) {
 }
 
 export function searchLocalVehicles(state, q, type) {
-  const filter = type === 'motorcycle' || type === 'scooter' ? { type } : {};
+  const filter =
+    type === 'motorcycle' || type === 'scooter' || type === 'car' ? { type } : {};
   const query = typeof q === 'string' ? q.trim() : '';
   let vehicles = state.vehicles.filter((v) => !filter.type || v.type === filter.type);
 
