@@ -1,76 +1,100 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import { formatNPR } from '../format.js';
+import { BS_MONTHS, bsToAd, todayBs, formatBsLabel, monthName } from '../bs.js';
+import NepaliPlate from '../components/NepaliPlate.jsx';
 import { EmptyState, ErrorBanner, LoadingCenter } from '../components/ui.jsx';
 
-// BS month lengths for 2080-2090 (mirrors mobile nepaliDate data subset;
-// the backend calendar endpoint remains authoritative for totals).
-const BS_MONTHS = [
-  { name: 'Baisakh', days: 30 }, { name: 'Jestha', days: 32 }, { name: 'Ashadh', days: 31 },
-  { name: 'Shrawan', days: 32 }, { name: 'Bhadra', days: 31 }, { name: 'Ashwin', days: 30 },
-  { name: 'Kartik', days: 30 }, { name: 'Mangsir', days: 29 }, { name: 'Poush', days: 30 },
-  { name: 'Magh', days: 29 }, { name: 'Falgun', days: 30 }, { name: 'Chaitra', days: 30 },
-];
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const WHITE = [255, 255, 255];
+const GREEN = [22, 128, 60];
 
-function todayBs() {
-  // Approximation from AD via Intl is not BS-aware; the backend health /
-  // calendar defaults are authoritative. Start on current BS approx:
-  // Poush 2083 ≈ late Dec 2026 — compute from AD anchor instead.
-  const now = new Date();
-  // 1 Poush 2083 = 16 Dec 2026 (AD). Walk forward/back by day diff.
-  const anchor = new Date(Date.UTC(2026, 11, 16));
-  const diff = Math.floor((Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - anchor.getTime()) / 86400000);
-  let year = 2083;
-  let month = 9; // Poush (1-indexed month 9)
-  let day = 1 + diff;
-  const lens = (y, m) => BS_MONTHS[m - 1].days + LS[y]?.[m - 1] || 0;
-  while (day > BS_MONTHS[month - 1].days) { day -= BS_MONTHS[month - 1].days; month += 1; if (month > 12) { month = 1; year += 1; } }
-  while (day < 1) { month -= 1; if (month < 1) { month = 12; year -= 1; } day += BS_MONTHS[month - 1].days; }
-  return { year, month, day };
+function mix(a, b, t) { return Math.round(a + (b - a) * t); }
+function heatColor(t) {
+  return `rgb(${mix(WHITE[0], GREEN[0], t)}, ${mix(WHITE[1], GREEN[1], t)}, ${mix(WHITE[2], GREEN[2], t)})`;
 }
-const LS = { 2083: [1, 0, 1, 0, 0, 1, 0, 0, 1, 1, 0, 1] };
+function toAdString(d) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}`;
+}
+function StatMini({ label, value, accent }) {
+  return (
+    <div className="stat-mini">
+      <div className="stat-mini-label">{label}</div>
+      <div className="stat-mini-value" style={accent ? { color: accent } : undefined}>{value}</div>
+    </div>
+  );
+}
+function SummaryRow({ a, b }) {
+  return (
+    <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
+      <StatMini {...a} />
+      <StatMini {...b} />
+    </div>
+  );
+}
 
-export default function Reports() {
-  const [cursor, setCursor] = useState(() => { const t = todayBs(); return { year: t.year, month: t.month }; });
+export default function Reports({ onOpenVehicle }) {
+  const [viewMonth, setViewMonth] = useState(() => { const t = todayBs(); return { year: t.year, month: t.month }; });
+  const [selected, setSelected] = useState(() => todayBs());
+  const [panel, setPanel] = useState('day');
+  const [viewYear, setViewYear] = useState(() => todayBs().year);
   const [calendar, setCalendar] = useState(null);
   const [summary, setSummary] = useState(null);
-  const [selectedDay, setSelectedDay] = useState(null);
   const [dayEntries, setDayEntries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  async function load(y = cursor.year, m = cursor.month) {
-    setLoading(true);
+  const loadCalendar = useCallback(async () => {
+    try {
+      const cal = await api.reportCalendar(viewMonth.year, viewMonth.month);
+      setCalendar(cal);
+    } catch (e) {
+      setError(e.message);
+    }
+  }, [viewMonth.year, viewMonth.month]);
+
+  const loadSummary = useCallback(async () => {
     setError('');
     try {
-      const [cal, sum] = await Promise.all([
-        api.reportCalendar(y, m),
-        api.reportSummary({ period: 'month', bsYear: y, bsMonth: m }),
-      ]);
-      setCalendar(cal);
-      setSummary(sum);
+      const ad = toAdString(bsToAd(selected.year, selected.month, selected.day));
+      const params =
+        panel === 'month'
+          ? { period: 'month', bsYear: viewMonth.year, bsMonth: viewMonth.month }
+          : panel === 'year'
+            ? { period: 'year', bsYear: viewYear }
+            : { period: 'day', date: ad };
+      setSummary(await api.reportSummary(params));
+      if (panel === 'day') {
+        const d = await api.reportDay(ad);
+        setDayEntries(d.entries || []);
+      }
     } catch (e) {
       setError(e.message);
     } finally {
       setLoading(false);
     }
-  }
+  }, [panel, selected, viewMonth, viewYear]);
 
-  useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [cursor.year, cursor.month]);
+  useEffect(() => { loadCalendar(); }, [loadCalendar]);
+  useEffect(() => { loadSummary(); }, [loadSummary, selected.day, selected.month, selected.year]);
 
-  const daysInMonth = BS_MONTHS[cursor.month - 1]?.days || 30;
-  const byDay = useMemo(() => {
-    const map = {};
-    const rows = calendar?.days || calendar?.entries || [];
-    rows.forEach((r) => { map[Number(r.day)] = r; });
-    return map;
-  }, [calendar]);
-  const maxIncome = useMemo(() => Math.max(1, ...Object.values(byDay).map((r) => Number(r.income ?? r.total ?? 0) || 0)), [byDay]);
+  const today = todayBs();
+  const daysInMonth = calendar?.daysInMonth || BS_MONTHS[viewMonth.month - 1].days;
+  const maxSales = Math.max(1, calendar?.maxSales || 1);
+  const firstWeekday = bsToAd(viewMonth.year, viewMonth.month, 1).getUTCDay();
 
-  function shift(delta) {
-    setSelectedDay(null);
-    setDayEntries([]);
-    setCursor((c) => {
+  const cells = useMemo(() => {
+    const arr = [];
+    for (let i = 0; i < firstWeekday; i += 1) arr.push(null);
+    for (let d = 1; d <= daysInMonth; d += 1) arr.push(d);
+    while (arr.length % 7 !== 0) arr.push(null);
+    return arr;
+  }, [firstWeekday, daysInMonth]);
+
+  function shiftMonth(delta) {
+    setViewMonth((c) => {
       let month = c.month + delta;
       let year = c.year;
       if (month < 1) { month = 12; year -= 1; }
@@ -79,84 +103,171 @@ export default function Reports() {
     });
   }
 
-  async function openDay(day) {
-    setSelectedDay(day);
-    setError('');
-    try {
-      const d = await api.reportDay(`${cursor.year}-${String(cursor.month).padStart(2, '0')}-${String(day).padStart(2, '0')}`);
-      setDayEntries(d.entries || d.items || []);
-    } catch (e) {
-      setError(e.message);
-      setDayEntries([]);
-    }
-  }
+  const selectedWeekday = WEEKDAY_NAMES[bsToAd(selected.year, selected.month, selected.day).getUTCDay()];
 
   return (
     <div>
       <ErrorBanner message={error} />
+
       <div className="card">
-        <div className="toolbar" style={{ alignItems: 'center' }}>
-          <button type="button" className="filter-chip" onClick={() => shift(-1)} aria-label="Previous month">‹</button>
-          <strong style={{ flex: 1, textAlign: 'center' }}>{BS_MONTHS[cursor.month - 1].name} {cursor.year}</strong>
-          <button type="button" className="filter-chip" onClick={() => shift(1)} aria-label="Next month">›</button>
+        <div className="toolbar" style={{ alignItems: 'center', marginBottom: 12 }}>
+          <button type="button" className="filter-chip" onClick={() => shiftMonth(-1)} aria-label="Previous month">‹</button>
+          <strong style={{ flex: 1, textAlign: 'center', fontSize: 16 }}>{monthName(viewMonth.year, viewMonth.month)}</strong>
+          <button type="button" className="filter-chip" onClick={() => shiftMonth(1)} aria-label="Next month">›</button>
         </div>
+        <p className="muted" style={{ textAlign: 'center', margin: '0 0 12px' }}>Tap a date to see services, sales &amp; expenses</p>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', marginBottom: 4 }}>
+          {WEEKDAYS.map((w) => (
+            <span key={w} style={{ textAlign: 'center', fontSize: 14, fontWeight: 700, color: 'var(--text-muted)' }}>{w}</span>
+          ))}
+        </div>
+
         {loading && !calendar ? <LoadingCenter label="Loading calendar…" /> : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 6 }}>
-            {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((day) => {
-              const row = byDay[day];
-              const income = Number(row?.income ?? row?.total ?? 0) || 0;
-              const intensity = Math.min(income / maxIncome, 1);
-              const bg = income > 0 ? `rgba(37, 99, 235, ${0.08 + intensity * 0.55})` : 'var(--background)';
-              const fg = intensity > 0.55 ? '#fff' : undefined;
-              return (
-                <button
-                  key={day}
-                  type="button"
-                  onClick={() => openDay(day)}
-                  aria-label={`${day} ${BS_MONTHS[cursor.month - 1].name}`}
-                  style={{
-                    aspectRatio: '1', borderRadius: '50%', border: selectedDay === day ? '2px solid var(--primary)' : '1px solid var(--border)',
-                    background: bg, color: fg, fontWeight: 800, fontSize: 14,
-                  }}
-                >
-                  {day}
-                </button>
-              );
-            })}
-          </div>
+          <>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', rowGap: 8 }}>
+              {cells.map((day, i) => {
+                if (day == null) return <span key={`b${i}`} />;
+                const info = calendar?.days?.[day - 1] || { sales: 0 };
+                const intensity = Math.sqrt((info.sales || 0) / maxSales);
+                const hasSales = (info.sales || 0) > 0;
+                const isToday = today.year === viewMonth.year && today.month === viewMonth.month && today.day === day;
+                const isSelected = selected.year === viewMonth.year && selected.month === viewMonth.month && selected.day === day;
+                return (
+                  <span key={day} style={{ display: 'flex', justifyContent: 'center' }}>
+                    <button
+                      type="button"
+                      onClick={() => setSelected({ year: viewMonth.year, month: viewMonth.month, day })}
+                      aria-label={`${day} ${BS_MONTHS[viewMonth.month - 1].name}`}
+                      className={`cal-dot${isToday ? ' today' : ''}${isSelected ? ' selected' : ''}`}
+                      style={{
+                        background: hasSales ? heatColor(intensity) : 'var(--surface)',
+                        color: hasSales && intensity > 0.45 ? '#fff' : undefined,
+                        borderColor: hasSales ? 'var(--border)' : undefined,
+                      }}
+                    >
+                      {day}
+                    </button>
+                  </span>
+                );
+              })}
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 14 }}>
+              <span className="muted">Less</span>
+              <span style={{ width: 120, height: 12, borderRadius: 6, border: '1px solid var(--border)', background: 'linear-gradient(90deg,#fff,#16803c)', display: 'inline-block' }} />
+              <span className="muted">More</span>
+            </div>
+          </>
         )}
-        <p className="muted" style={{ marginTop: 10 }}>Tap a date to see its services, sales and expenses. Darker blue = higher sales.</p>
       </div>
 
-      {summary && (
-        <div className="stats-grid">
-          <div className="stat-card"><div className="stat-value">{formatNPR(summary.serviceIncome ?? summary.income?.services)}</div><div className="stat-label">Services (month)</div></div>
-          <div className="stat-card"><div className="stat-value">{formatNPR(summary.salesIncome ?? summary.income?.sales)}</div><div className="stat-label">Sales (month)</div></div>
-          <div className="stat-card"><div className="stat-value">{formatNPR(summary.expenses)}</div><div className="stat-label">Expenses (month)</div></div>
-          <div className="stat-card"><div className="stat-value">{formatNPR(summary.totalIncome ?? (Number(summary.serviceIncome || 0) + Number(summary.salesIncome || 0)))}</div><div className="stat-label">Total income</div></div>
+      <div className="view-switch" role="radiogroup" aria-label="Report view">
+        {[['day', 'Day'], ['month', 'Month'], ['year', 'Year']].map(([p, label]) => (
+          <button key={p} type="button" role="radio" aria-checked={panel === p} className={`view-seg${panel === p ? ' active' : ''}`} onClick={() => setPanel(p)}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {panel === 'year' && (
+        <div className="toolbar" style={{ alignItems: 'center' }}>
+          <button type="button" className="filter-chip" onClick={() => setViewYear((y) => y - 1)} aria-label="Previous year">‹</button>
+          <strong style={{ flex: 1, textAlign: 'center', fontSize: 17 }}>{viewYear} BS</strong>
+          <button type="button" className="filter-chip" onClick={() => setViewYear((y) => y + 1)} aria-label="Next year">›</button>
         </div>
       )}
 
-      {selectedDay && (
-        <div className="card">
-          <h3>{selectedDay} {BS_MONTHS[cursor.month - 1].name} {cursor.year}</h3>
-          {dayEntries.length === 0 ? <EmptyState message="Nothing recorded on this day." /> : (
-            <div className="table-wrap">
-              <table>
-                <thead><tr><th>Type</th><th>Description</th><th>Amount</th></tr></thead>
-                <tbody>
-                  {dayEntries.map((e, i) => (
-                    <tr key={e._id || i}>
-                      <td>{e.type || e.kind || '—'}</td>
-                      <td>{e.label || e.title || e.itemName || '—'}</td>
-                      <td>{formatNPR(e.amount ?? e.totalCost ?? e.total)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+      {!summary ? <LoadingCenter label="Loading totals…" /> : panel !== 'day' ? (
+        <>
+          <SummaryRow
+            a={{ label: 'Total Sales', value: formatNPR(summary.salesAmount), accent: 'var(--primary)' }}
+            b={{ label: 'Money Received', value: formatNPR(summary.moneyReceived), accent: 'var(--success)' }}
+          />
+          <SummaryRow
+            a={{ label: 'Transactions', value: String(summary.transactions), accent: 'var(--warning)' }}
+            b={panel === 'month'
+              ? { label: 'Avg / Transaction', value: formatNPR(Math.round(summary.avgPerTransaction || 0)), accent: 'var(--primary)' }
+              : { label: 'Pending Dues', value: formatNPR(summary.dueAmount), accent: (summary.dueAmount || 0) > 0 ? 'var(--error)' : 'var(--success)' }}
+          />
+          <SummaryRow
+            a={panel === 'month'
+              ? { label: 'Pending Dues', value: formatNPR(summary.dueAmount), accent: (summary.dueAmount || 0) > 0 ? 'var(--error)' : 'var(--success)' }
+              : { label: 'Expenses', value: formatNPR(summary.expenses), accent: 'var(--error)' }}
+            b={panel === 'month'
+              ? { label: 'Expenses', value: formatNPR(summary.expenses), accent: 'var(--error)' }
+              : { label: 'Net', value: formatNPR(summary.net), accent: (summary.net || 0) < 0 ? 'var(--error)' : 'var(--primary)' }}
+          />
+          {panel === 'month' && (
+            <SummaryRow
+              a={{ label: 'Services', value: String(summary.servicesCount), accent: 'var(--primary)' }}
+              b={{ label: 'Net', value: formatNPR(summary.net), accent: (summary.net || 0) < 0 ? 'var(--error)' : 'var(--primary)' }}
+            />
           )}
-        </div>
+        </>
+      ) : (
+        <>
+          <SummaryRow
+            a={{ label: 'Total Sales', value: formatNPR(summary.salesAmount), accent: 'var(--primary)' }}
+            b={{ label: 'Money Received', value: formatNPR(summary.moneyReceived), accent: 'var(--success)' }}
+          />
+          <SummaryRow
+            a={{ label: 'Transactions', value: String(summary.transactions), accent: 'var(--warning)' }}
+            b={{ label: 'Pending Dues', value: formatNPR(summary.dueAmount), accent: (summary.dueAmount || 0) > 0 ? 'var(--error)' : 'var(--success)' }}
+          />
+          <SummaryRow
+            a={{ label: 'Expenses', value: formatNPR(summary.expenses), accent: 'var(--error)' }}
+            b={{ label: 'Net', value: formatNPR(summary.net), accent: (summary.net || 0) < 0 ? 'var(--error)' : 'var(--primary)' }}
+          />
+        </>
+      )}
+
+      {panel === 'day' && (
+        <>
+          <h3 className="section-title2" style={{ margin: '14px 0 8px' }}>{formatBsLabel(selected)} · {selectedWeekday}</h3>
+          {dayEntries.length === 0 ? (
+            <div className="empty-card"><EmptyState message="No services, sales or expenses on this date." /></div>
+          ) : (
+            dayEntries.map((entry) => {
+              const due = entry.dueAmount ?? Math.max((entry.totalCost || 0) - (entry.amountPaid || 0), 0);
+              const isExpense = entry.type === 'expense';
+              const typeLabel = entry.type === 'service' ? 'SERVICE' : entry.type === 'sale' ? 'SALE' : 'EXPENSE';
+              const typeStyle = entry.type === 'service'
+                ? { background: 'var(--primary-soft)', color: 'var(--primary)' }
+                : entry.type === 'sale'
+                  ? { background: 'var(--success-soft)', color: 'var(--success)' }
+                  : { background: 'var(--error-bg)', color: 'var(--error)' };
+              const payStyle = due > 0
+                ? (entry.amountPaid > 0 ? { background: 'var(--warning-soft)', color: 'var(--warning)' } : { background: 'var(--error-bg)', color: 'var(--error)' })
+                : { background: 'var(--success-soft)', color: 'var(--success)' };
+              const row = (
+                <>
+                  <span style={{ flex: 1, minWidth: 0 }}>
+                    {entry.type === 'service' ? (
+                      <NepaliPlate text={entry.title || 'Vehicle'} size="sm" />
+                    ) : (
+                      <span style={{ fontWeight: 800, color: 'var(--primary-dark)' }}>{entry.title}</span>
+                    )}
+                    <div className="muted" style={{ marginTop: 2 }}>{entry.detail}{entry.subtitle ? ` · ${entry.subtitle}` : ''}</div>
+                  </span>
+                  <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
+                    <span className="type-chip" style={typeStyle}>{typeLabel}</span>
+                    <span style={{ fontWeight: 800, color: isExpense ? 'var(--error)' : undefined }}>
+                      {isExpense ? `−${formatNPR(entry.totalCost)}` : formatNPR(entry.totalCost)}
+                    </span>
+                    {!isExpense && (
+                      <span className="pay-chip" style={payStyle}>{due > 0 ? `${formatNPR(due)} due` : 'Paid'}</span>
+                    )}
+                  </span>
+                </>
+              );
+              return entry.vehicleId ? (
+                <button key={`${entry.type}-${entry.id}`} type="button" className="list-row" onClick={() => onOpenVehicle?.(entry.vehicleId)}>{row}</button>
+              ) : (
+                <div key={`${entry.type}-${entry.id}`} className="list-row" style={{ cursor: 'default' }}>{row}</div>
+              );
+            })
+          )}
+        </>
       )}
     </div>
   );

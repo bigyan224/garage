@@ -51,7 +51,12 @@
   font-size: 11px; font-weight: 700; padding: 6px 2px; min-height: 48px;
 }
 .bottom-nav button.active { color: var(--primary); }
-.bottom-nav .nav-icon { font-size: 19px; line-height: 1; }
+.bottom-nav .nav-icon { font-size: 19px; line-height: 1; display: inline-flex; }
+.nav-center {
+  width: 40px; height: 40px; border-radius: 50%;
+  background: var(--primary); color: #fff;
+  display: inline-flex; align-items: center; justify-content: center;
+}
 
 /* ---------- header ---------- */
 .topbar {
@@ -204,6 +209,111 @@ th { color: var(--text-muted); font-size: 11px; text-transform: uppercase; lette
   display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
 }
 .grace-banner a { color: #fff; text-decoration: underline; }
+
+/* ---------- Nepali plate (red, embossed) ---------- */
+.np-outer {
+  display: inline-block;
+  background: #b91c1c;
+  border: 1px solid #e7e5e4;
+  box-shadow: 0 2px 4px rgba(15, 23, 42, 0.18);
+  flex-shrink: 1;
+  max-width: 100%;
+}
+.np-inner {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid rgba(255, 255, 255, 0.65);
+}
+.np-text {
+  color: #ffffff;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+  text-shadow: 0 1.5px 0 rgba(0, 0, 0, 0.35);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.np-screw {
+  position: absolute;
+  width: 5px; height: 5px; border-radius: 2.5px;
+  background: #f5f5f4;
+  border: 0.75px solid rgba(0, 0, 0, 0.35);
+}
+.np-tl { top: 3px; left: 4px; }
+.np-tr { top: 3px; right: 4px; }
+.np-bl { bottom: 3px; left: 4px; }
+.np-br { bottom: 3px; right: 4px; }
+
+/* ---------- home (money card / quick actions) ---------- */
+.greeting { font-size: 28px; font-weight: 800; letter-spacing: -0.3px; margin: 2px 0 2px; }
+.greeting-sub { font-size: 16px; color: var(--text-muted); margin: 0; }
+.date-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: var(--primary-soft); color: var(--primary);
+  border-radius: 999px; padding: 5px 12px; margin-top: 8px;
+  font-size: 14px; font-weight: 700;
+}
+.money-card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow);
+  margin-top: 16px; margin-bottom: 16px;
+}
+.money-row { display: flex; }
+.money-row + .money-row { border-top: 1px solid var(--border); }
+.metric { flex: 1; min-height: 92px; padding: 16px; display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+.metric + .metric { border-left: 1px solid var(--border); }
+.metric-head { display: flex; align-items: center; gap: 8px; }
+.metric-icon { width: 28px; height: 28px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.metric-label { font-size: 13px; color: var(--text-muted); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.metric-value { font-size: 20px; font-weight: 800; margin-top: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.quick-grid { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.quick-row { display: flex; gap: 8px; }
+.quick-action {
+  flex: 1; min-height: 88px; background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 16px 8px; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 8px; box-shadow: var(--shadow);
+}
+.quick-icon { width: 46px; height: 46px; border-radius: 15px; display: inline-flex; align-items: center; justify-content: center; }
+.quick-icon.primary { background: var(--primary); color: #fff; }
+.quick-icon.soft { background: var(--primary-soft); color: var(--primary); }
+.quick-label { font-size: 15px; font-weight: 700; text-align: center; }
+.section-row { display: flex; justify-content: space-between; align-items: baseline; margin: 18px 0 8px; }
+.section-title2 { font-size: 18px; font-weight: 800; margin: 0; }
+.see-all { font-size: 16px; font-weight: 700; color: var(--primary); background: none; border: 0; padding: 4px; }
+.empty-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+.active-row, .reminder-row {
+  display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 12px 16px; margin-bottom: 8px; box-shadow: var(--shadow);
+}
+.active-sub, .reminder-sub { font-size: 14px; color: var(--text-muted); margin-top: 5px; }
+.mini-chip { border-radius: 999px; padding: 2px 8px; font-size: 11px; font-weight: 800; }
+.chip-warn { background: var(--warning-soft); color: var(--warning); }
+.chip-bad { background: var(--error-bg); color: var(--error); }
+.chip-ok { background: var(--success-soft); color: var(--success); }
+.reminder-icon { width: 40px; height: 40px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+
+/* ---------- reports calendar ---------- */
+.cal-dot {
+  width: 38px; height: 38px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 14px; font-weight: 700; border: 1px solid var(--border); background: var(--surface);
+}
+.cal-dot.today { border: 2px solid var(--primary); color: var(--primary); }
+.cal-dot.selected { border: 3px solid var(--primary-dark); color: var(--primary-dark); font-weight: 800; }
+.view-switch { display: flex; background: var(--border); border-radius: 999px; padding: 3px; margin: 14px 0; }
+.view-seg { flex: 1; border: 0; background: transparent; border-radius: 999px; padding: 8px; font-size: 14px; font-weight: 800; color: var(--text-muted); min-height: 40px; }
+.view-seg.active { background: var(--surface); color: var(--primary); }
+.stat-mini {
+  flex: 1; background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow); min-width: 0;
+}
+.stat-mini-label { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); }
+.stat-mini-value { font-size: 19px; font-weight: 800; margin-top: 4px; }
+.type-chip { border-radius: 999px; padding: 2px 8px; font-size: 10px; font-weight: 800; letter-spacing: .4px; }
+.pay-chip { border-radius: 999px; padding: 2px 8px; font-size: 11px; font-weight: 800; }
 
 /* ---------- install hint ---------- */
 .install-hint {

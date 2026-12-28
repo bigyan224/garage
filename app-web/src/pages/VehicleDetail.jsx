@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { formatNPR, fmtDate } from '../format.js';
 import { vehicleTypeMeta } from '../vehicleTypes.js';
 import { EmptyState, ErrorBanner, LoadingCenter, PaymentModeSwitch, PrimaryButton, SecondaryButton, Field, TextInput } from '../components/ui.jsx';
+import NepaliPlate from '../components/NepaliPlate.jsx';
 
 const PART_PRESETS = ['Engine oil', 'Brake pad set', 'Air filter', 'Spark plug', 'Chain lube', 'Tube', 'Mirror', 'Clutch cable', 'Headlight bulb'];
 const SALE_PRESETS = ['Bike wash', 'Engine oil', 'Helmet', 'Tube', 'Mirror'];
@@ -270,7 +271,9 @@ export default function VehicleDetail({ vehicleId, onBack }) {
   return (
     <div>
       <button type="button" className="link-btn" onClick={onBack}>‹ Vehicles</button>
-      <h2 style={{ margin: '4px 0 2px' }}>{vehicle.registrationNumber}</h2>
+      <div style={{ margin: '6px 0 2px' }}>
+        <NepaliPlate text={vehicle.registrationNumber} size="lg" />
+      </div>
       <p className="muted" style={{ marginTop: 0 }}>
         {meta.iconGlyph} {meta.label}
         {vehicle.make ? ` · ${vehicle.make}` : ''}

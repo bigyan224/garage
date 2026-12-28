@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import { vehicleTypeMeta, VEHICLE_TYPES } from '../vehicleTypes.js';
 import { EmptyState, ErrorBanner, LoadingCenter } from '../components/ui.jsx';
+import NepaliPlate from '../components/NepaliPlate.jsx';
 
 const FILTERS = [
   { value: 'all', label: 'All', glyph: '▦' },
@@ -83,11 +84,12 @@ export default function Vehicles({ onOpenVehicle, onRegister }) {
             return (
               <button key={v._id} type="button" className="list-row" onClick={() => onOpenVehicle(v._id)}>
                 <span className="row-main">
-                  <span className="row-title">{v.registrationNumber}</span>
-                  <span className="row-sub">
-                    {' '}· {meta.iconGlyph} {meta.label}
+                  <NepaliPlate text={v.registrationNumber} size="md" />
+                  <span className="row-sub" style={{ display: 'block', marginTop: 6 }}>
+                    {meta.iconGlyph} {meta.label}
                     {v.make ? ` · ${v.make}` : ''}
                     {v.customer?.name ? ` · ${v.customer.name}` : ''}
+                    {v.customer?.phone ? ` · ${v.customer.phone}` : ''}
                   </span>
                 </span>
                 <span aria-hidden="true">›</span>

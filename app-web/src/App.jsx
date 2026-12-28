@@ -12,14 +12,15 @@ import Dues from './pages/Dues.jsx';
 import VehicleDetail from './pages/VehicleDetail.jsx';
 import Settings from './pages/Settings.jsx';
 import { ErrorBanner, LoadingCenter, PrimaryButton, SecondaryButton } from './components/ui.jsx';
+import { IconChart, IconHome, IconPlus, IconSearch, IconSettings, IconWallet } from './components/Icons.jsx';
 
 const NAV = [
-  { id: 'home', label: 'Home', icon: '⌂' },
-  { id: 'vehicles', label: 'Vehicles', icon: '▦' },
-  { id: 'register', label: 'Register', icon: '+' },
-  { id: 'reports', label: 'Reports', icon: '▤' },
-  { id: 'dues', label: 'Dues', icon: '◷' },
-  { id: 'settings', label: 'Settings', icon: '⚙' },
+  { id: 'home', label: 'Home', icon: <IconHome width={24} height={24} /> },
+  { id: 'vehicles', label: 'Vehicles', icon: <IconSearch width={24} height={24} /> },
+  { id: 'register', label: 'Register', icon: <IconPlus width={24} height={24} />, center: true },
+  { id: 'reports', label: 'Reports', icon: <IconChart width={24} height={24} /> },
+  { id: 'dues', label: 'Dues', icon: <IconWallet width={24} height={24} /> },
+  { id: 'settings', label: 'Settings', icon: <IconSettings width={24} height={24} /> },
 ];
 const TITLES = { home: 'GarageKhata', vehicles: 'Vehicles', register: 'Register vehicle', reports: 'Reports', dues: 'Dues', settings: 'Settings', detail: 'Vehicle' };
 
@@ -271,8 +272,9 @@ function Shell() {
             type="button"
             className={`side-item${page === n.id && !detailId ? ' active' : ''}`}
             onClick={() => navigate(n.id)}
+            style={{ display: 'flex', alignItems: 'center', gap: 10 }}
           >
-            <span aria-hidden="true">{n.icon}</span> {n.label}
+            <span aria-hidden="true" style={{ display: 'inline-flex' }}>{n.icon}</span> {n.label}
           </button>
         ))}
         <div className="spacer" />
@@ -318,7 +320,7 @@ function Shell() {
         </main>
 
         <nav className="bottom-nav" aria-label="Main navigation">
-          {NAV.filter((n) => n.id !== 'settings').concat(NAV.find((n) => n.id === 'settings')).map((n) => (
+          {NAV.map((n) => (
             <button
               key={n.id}
               type="button"
@@ -326,7 +328,11 @@ function Shell() {
               onClick={() => navigate(n.id)}
               aria-label={n.label}
             >
-              <span className="nav-icon" aria-hidden="true">{n.icon}</span>
+              {n.center ? (
+                <span className="nav-center" aria-hidden="true"><IconPlus width={24} height={24} /></span>
+              ) : (
+                <span className="nav-icon" aria-hidden="true">{n.icon}</span>
+              )}
               <span>{n.label}</span>
             </button>
           ))}
