@@ -1,26 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCached } from '../useCached.js';
 import { api } from '../api.js';
 import { formatNPR, fmtDate } from '../format.js';
 import { EmptyState, ErrorBanner, LoadingCenter } from '../components/ui.jsx';
 
 export default function Dues() {
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-
-  async function load() {
-    setLoading(true);
-    setError('');
-    try {
-      setData(await api.dues());
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => { load(); }, []);
+  const { data, loading, error } = useCached('dues', () => api.dues());
 
   if (loading && !data) return <LoadingCenter label="Loading dues…" />;
 

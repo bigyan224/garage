@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api } from '../api.js';
+import { invalidateCache } from '../cache.js';
 import { ErrorBanner, Field, PrimaryButton, TextInput, VehicleTypeSwitch } from '../components/ui.jsx';
 
 const MAKES_2W = ['Honda', 'Bajaj', 'Yamaha', 'TVS', 'Suzuki', 'Hero'];
@@ -42,6 +43,8 @@ export default function RegisterVehicle({ initialPlate = '', onRegistered }) {
         year: year.trim() ? Number(year.trim()) : undefined,
         customer: { name: name.trim(), phone: phone.trim(), address: address.trim() },
       });
+      invalidateCache('vehicles:');
+      invalidateCache('home');
       onRegistered?.(vehicle);
     } catch (e) {
       setError(e.message);

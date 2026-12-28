@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { clearCache } from './cache.js';
 import { AuthProvider, useAuth } from './auth.jsx';
 import { supabase } from './supabase.js';
 import { api } from './api.js';
@@ -228,6 +229,13 @@ function Shell() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isSignedIn, userId]);
 
+  // Sign-out must wipe the in-memory cache (no cross-account leakage).
+  const prevSignedIn = useRef(false);
+  useEffect(() => {
+    if (prevSignedIn.current && !isSignedIn) clearCache();
+    prevSignedIn.current = isSignedIn;
+  }, [isSignedIn]);
+
   function navigate(id) {
     setDetailId(null);
     setPage(id);
@@ -311,20 +319,28 @@ function Shell() {
         )}
 
         <main className="content">
-          {page === 'detail' && detailId ? (
-            <VehicleDetail vehicleId={detailId} onBack={() => navigate('vehicles')} />
-          ) : page === 'home' ? (
+          {/* Keep tab pages mounted (display:none) like the app's tab
+              navigator — switching tabs never unmounts or refetches. */}
+          <div style={page === 'home' ? undefined : { display: 'none' }} aria-hidden={page !== 'home'}>
             <Home navigate={navigate} onOpenVehicle={openVehicle} />
-          ) : page === 'vehicles' ? (
+          </div>
+          <div style={page === 'vehicles' ? undefined : { display: 'none' }} aria-hidden={page !== 'vehicles'}>
             <Vehicles onOpenVehicle={openVehicle} onRegister={goRegister} />
-          ) : page === 'register' ? (
+          </div>
+          <div style={page === 'register' ? undefined : { display: 'none' }} aria-hidden={page !== 'register'}>
             <RegisterVehicle initialPlate={registerPlate} onRegistered={(v) => openVehicle(v?._id || v?.clientId)} />
-          ) : page === 'reports' ? (
-            <Reports />
-          ) : page === 'dues' ? (
+          </div>
+          <div style={page === 'reports' ? undefined : { display: 'none' }} aria-hidden={page !== 'reports'}>
+            <Reports onOpenVehicle={openVehicle} />
+          </div>
+          <div style={page === 'dues' ? undefined : { display: 'none' }} aria-hidden={page !== 'dues'}>
             <Dues />
-          ) : (
+          </div>
+          <div style={page === 'settings' ? undefined : { display: 'none' }} aria-hidden={page !== 'settings'}>
             <Settings />
+          </div>
+          {page === 'detail' && detailId && (
+            <VehicleDetail vehicleId={detailId} onBack={() => navigate('vehicles')} />
           )}
         </main>
 

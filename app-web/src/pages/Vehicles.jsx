@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useCached } from '../useCached.js';
 import { api } from '../api.js';
 import { vehicleTypeMeta, VEHICLE_TYPES } from '../vehicleTypes.js';
 import { EmptyState, ErrorBanner, LoadingCenter } from '../components/ui.jsx';
@@ -36,30 +37,20 @@ function DueChip({ vehicle }) {
 }
 
 export default function Vehicles({ onOpenVehicle, onRegister }) {
-  const [rows, setRows] = useState([]);
   const [q, setQ] = useState('');
   const [type, setType] = useState('all');
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-
-  async function load() {
-    setLoading(true);
-    setError('');
-    try {
-      const list = await api.vehicles({ q: q.trim() || undefined, type: type === 'all' ? undefined : type });
-      setRows(list || []);
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setLoading(false);
-    }
-  }
+  const [debouncedQ, setDebouncedQ] = useState('');
 
   useEffect(() => {
-    const t = setTimeout(load, q ? 350 : 0);
+    const t = setTimeout(() => setDebouncedQ(q.trim()), q ? 350 : 0);
     return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q, type]);
+  }, [q]);
+
+  const cacheKey = `vehicles:${type}:${debouncedQ}`;
+  const { data, loading, error } = useCached(cacheKey, () =>
+    api.vehicles({ q: debouncedQ || undefined, type: type === 'all' ? undefined : type })
+  );
+  const rows = data || [];
 
   const countLabel = useMemo(() => `${rows.length} ${rows.length === 1 ? 'vehicle' : 'vehicles'}`, [rows]);
 

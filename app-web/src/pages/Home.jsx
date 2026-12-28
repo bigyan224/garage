@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCached } from '../useCached.js';
 import { api } from '../api.js';
 import { formatNPR } from '../format.js';
 import { todayBs, formatBsLabel } from '../bs.js';
@@ -28,31 +28,16 @@ function QuickAction({ icon, label, onPress, primary }) {
 }
 
 export default function Home({ onOpenVehicle, navigate }) {
-  const [stats, setStats] = useState(null);
-  const [active, setActive] = useState([]);
-  const [reminders, setReminders] = useState([]);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
   const today = todayBs();
+  const { data, loading, error } = useCached('home', async () => {
+    const [s, a, r] = await Promise.all([api.dashboard(), api.activeServices(5), api.reminders()]);
+    return { stats: s, active: a || [], reminders: (r || []).slice(0, 5) };
+  });
 
-  async function load() {
-    setLoading(true);
-    setError('');
-    try {
-      const [s, a, r] = await Promise.all([api.dashboard(), api.activeServices(5), api.reminders()]);
-      setStats(s);
-      setActive(a || []);
-      setReminders((r || []).slice(0, 5));
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => { load(); }, []);
-
-  if (loading && !stats) return <LoadingCenter label="Loading garage…" />;
+  if (loading && !data) return <LoadingCenter label="Loading garage…" />;
+  const stats = data?.stats || null;
+  const active = data?.active || [];
+  const reminders = data?.reminders || [];
 
   const pendingDues = stats?.pendingDues ?? 0;
 

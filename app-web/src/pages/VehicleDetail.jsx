@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useCached } from '../useCached.js';
+import { invalidateCache } from '../cache.js';
 import { api } from '../api.js';
 import { formatNPR, fmtDate } from '../format.js';
 import { vehicleTypeMeta } from '../vehicleTypes.js';
@@ -49,6 +51,11 @@ function ServiceForm({ vehicleId, record, onDone, onCancel }) {
       };
       if (isEdit) await api.updateService(vehicleId, record._id, payload);
       else await api.createService(vehicleId, payload);
+      invalidateCache('vehicles:');
+      invalidateCache('home');
+      invalidateCache('dues');
+      invalidateCache('reports:');
+      invalidateCache(`vehicle:${vehicleId}`);
       onDone();
     } catch (e) {
       setError(e.message);
@@ -128,6 +135,9 @@ function QuickSaleForm({ onDone, onCancel }) {
         customerName: customerName.trim(),
         customerPhone: customerPhone.trim(),
       });
+      invalidateCache('home');
+      invalidateCache('dues');
+      invalidateCache('reports:');
       onDone();
     } catch (e) {
       setError(e.message);
@@ -194,6 +204,8 @@ function ExpenseForm({ onDone, onCancel }) {
     setBusy(true);
     try {
       await api.createExpense({ title: title.trim(), amount: Number(amount), category });
+      invalidateCache('home');
+      invalidateCache('reports:');
       onDone();
     } catch (e) {
       setError(e.message);
@@ -228,27 +240,22 @@ function ExpenseForm({ onDone, onCancel }) {
 }
 
 export default function VehicleDetail({ vehicleId, onBack }) {
-  const [vehicle, setVehicle] = useState(null);
-  const [services, setServices] = useState([]);
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
   const [panel, setPanel] = useState(null); // 'addService' | 'quickSale' | 'expense' | record-doc
+  const { data, loading } = useCached(`vehicle:${vehicleId}`, async () => {
+    const [v, s] = await Promise.all([api.vehicle(vehicleId), api.services(vehicleId)]);
+    return { vehicle: v, services: s || [] };
+  });
+  const vehicle = data?.vehicle || null;
+  const services = data?.services || [];
 
   async function load() {
-    setLoading(true);
-    setError('');
-    try {
-      const [v, s] = await Promise.all([api.vehicle(vehicleId), api.services(vehicleId)]);
-      setVehicle(v);
-      setServices(s || []);
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setLoading(false);
-    }
+    invalidateCache(`vehicle:${vehicleId}`);
+    invalidateCache('vehicles:');
+    invalidateCache('home');
+    invalidateCache('dues');
+    invalidateCache('reports:');
   }
-
-  useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [vehicleId]);
 
   if (loading && !vehicle) return <LoadingCenter label="Loading vehicle…" />;
   if (!vehicle) {
@@ -266,6 +273,10 @@ export default function VehicleDetail({ vehicleId, onBack }) {
   async function recordPayment(rec, amountPaid) {
     await api.updateService(vehicleId, rec._id, { amountPaid });
     await load();
+    invalidateCache('vehicles:');
+    invalidateCache('home');
+    invalidateCache('dues');
+    invalidateCache('reports:');
   }
 
   return (

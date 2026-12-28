@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useCached } from '../useCached.js';
 import { api } from '../api.js';
 import { formatNPR } from '../format.js';
 import { BS_MONTHS, bsToAd, todayBs, formatBsLabel, monthName } from '../bs.js';
@@ -40,45 +41,25 @@ export default function Reports({ onOpenVehicle }) {
   const [selected, setSelected] = useState(() => todayBs());
   const [panel, setPanel] = useState('day');
   const [viewYear, setViewYear] = useState(() => todayBs().year);
-  const [calendar, setCalendar] = useState(null);
-  const [summary, setSummary] = useState(null);
-  const [dayEntries, setDayEntries] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-
-  const loadCalendar = useCallback(async () => {
-    try {
-      const cal = await api.reportCalendar(viewMonth.year, viewMonth.month);
-      setCalendar(cal);
-    } catch (e) {
-      setError(e.message);
-    }
-  }, [viewMonth.year, viewMonth.month]);
-
-  const loadSummary = useCallback(async () => {
-    setError('');
-    try {
-      const ad = toAdString(bsToAd(selected.year, selected.month, selected.day));
-      const params =
-        panel === 'month'
-          ? { period: 'month', bsYear: viewMonth.year, bsMonth: viewMonth.month }
-          : panel === 'year'
-            ? { period: 'year', bsYear: viewYear }
-            : { period: 'day', date: ad };
-      setSummary(await api.reportSummary(params));
-      if (panel === 'day') {
-        const d = await api.reportDay(ad);
-        setDayEntries(d.entries || []);
-      }
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setLoading(false);
-    }
-  }, [panel, selected, viewMonth, viewYear]);
-
-  useEffect(() => { loadCalendar(); }, [loadCalendar]);
-  useEffect(() => { loadSummary(); }, [loadSummary, selected.day, selected.month, selected.year]);
+  const calQ = useCached(`reports:cal:${viewMonth.year}:${viewMonth.month}`, () =>
+    api.reportCalendar(viewMonth.year, viewMonth.month)
+  );
+  const calendar = calQ.data;
+  const adDate = toAdString(bsToAd(selected.year, selected.month, selected.day));
+  const summaryParams =
+    panel === 'month'
+      ? { period: 'month', bsYear: viewMonth.year, bsMonth: viewMonth.month }
+      : panel === 'year'
+        ? { period: 'year', bsYear: viewYear }
+        : { period: 'day', date: adDate };
+  const summaryQ = useCached(`reports:summary:${JSON.stringify(summaryParams)}`, () =>
+    api.reportSummary(summaryParams)
+  );
+  const summary = summaryQ.data;
+  const dayQ = useCached(`reports:day:${adDate}`, () => api.reportDay(adDate), { staleTime: 30000 });
+  const dayEntries = panel === 'day' ? dayQ.data?.entries || [] : [];
+  const loading = calQ.loading && !calendar;
+  const error = calQ.error || summaryQ.error || (panel === 'day' ? dayQ.error : '');
 
   const today = todayBs();
   const daysInMonth = calendar?.daysInMonth || BS_MONTHS[viewMonth.month - 1].days;
