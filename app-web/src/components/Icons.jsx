@@ -49,10 +49,11 @@ export function IconWallet(props) {
   );
 }
 export function IconSettings(props) {
+  // Cog with 8 teeth (Ionicons settings-outline style).
   return (
     <svg {...base(props)}>
-      <circle cx="12" cy="12" r="3.2" />
-      <path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7" />
+      <path d="M10.2 2.6h3.6l.5 3.1 2.4 1.1 2.7-1.3 2.5 2.5-1.6 2.4 1 2.6 2.9 1.1v3.8l-3 1.1-1 2.6 1.5 2.3-2.6 2.6-2.6-1.4-2.5 1.1-.6 3.1H9.7l-.5-3-2.4-1.2-2.7 1.3-2.5-2.5 1.6-2.4-1-2.6L-.1 13.5V9.7l3-1.1 1-2.6L2.4 3.7l2.6-2.6 2.6 1.4 2.6-1.1.6-3Z" transform="translate(0.6 0.4) scale(0.95)" />
+      <circle cx="12" cy="12" r="3.1" />
     </svg>
   );
 }
