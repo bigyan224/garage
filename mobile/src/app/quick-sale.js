@@ -13,18 +13,7 @@ import { formatNPR } from '../utils/format';
 
 // Counter-sale / consumable items sold over the counter in a normal
 // bike garage (NOT service-part names). Tap to fill the Item field.
-const SALE_PRESETS = [
-  'Bike wash',
-  'Engine oil',
-  'Helmet',
-  'Tube',
-  'Mirror',
-  'Chain lube',
-  'Battery',
-  'Clutch cable',
-  'Brake shoe',
-  'Air freshener',
-];
+const SALE_PRESETS = ['Bike wash', 'Engine oil', 'Helmet', 'Tube', 'Mirror'];
 
 export default function QuickSaleScreen() {
   const [itemName, setItemName] = useState('');
