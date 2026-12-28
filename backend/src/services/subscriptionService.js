@@ -5,6 +5,11 @@ const ApiError = require('../utils/ApiError');
 // whether a garage is locked, they only render what we compute here.
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TRIAL_DAYS = 15;
+
+// Current Terms of Service version (mirrors the app's TERMS_VERSION and
+// the version header on the hosted legal pages). Bump all three
+// together when terms change — garages below it get gated again.
+const CURRENT_TERMS_VERSION = 1;
 // How many 1-day self-extensions a locked (expired, not suspended)
 // garage may claim from its lock screen before it must truly renew.
 const MAX_GRACE_DAYS = 3;
@@ -155,6 +160,7 @@ function applyPlanAction(garage, action, days, now = new Date(), endsAt) {
 
 module.exports = {
   TRIAL_DAYS,
+  CURRENT_TERMS_VERSION,
   MAX_GRACE_DAYS,
   DAY_MS,
   LIFETIME_END,

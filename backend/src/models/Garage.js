@@ -21,6 +21,10 @@ const garageSchema = new mongoose.Schema(
     // (capped in subscriptionService). Reset whenever the admin
     // extends/renews the plan.
     graceDaysUsed: { type: Number, default: 0, min: 0 },
+    // Terms acceptance (versioned; legal gate in the app). null = never
+    // accepted -> first-run checkbox screen shows before the app opens.
+    termsAcceptedVersion: { type: Number, default: null },
+    termsAcceptedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );

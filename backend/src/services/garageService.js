@@ -6,6 +6,7 @@ const {
   toDate,
   MAX_GRACE_DAYS,
   DAY_MS,
+  CURRENT_TERMS_VERSION,
 } = require('./subscriptionService');
 
 // Backfill for garages created before plans existed (and a safety net
@@ -115,6 +116,21 @@ async function extendGraceDay(garageId) {
   return garage;
 }
 
+// Records a checkbox acceptance of the Terms (exact current version
+// only — anything else is a client bug/downgrade). Returns the garage.
+async function acceptTerms(garageId, version) {
+  if (version !== CURRENT_TERMS_VERSION) {
+    throw new ApiError(400, `Terms version must be ${CURRENT_TERMS_VERSION}`);
+  }
+  const garage = await Garage.findByIdAndUpdate(
+    garageId,
+    { $set: { termsAcceptedVersion: version, termsAcceptedAt: new Date() } },
+    { new: true }
+  );
+  if (!garage) throw new ApiError(404, 'Garage not found');
+  return garage;
+}
+
 async function getGarageById(id) {
   const garage = await Garage.findById(id);
   if (!garage) throw new ApiError(404, 'Garage not found');
@@ -128,5 +144,6 @@ module.exports = {
   listGaragesForUser,
   renameGarage,
   extendGraceDay,
+  acceptTerms,
   getGarageById,
 };

@@ -11,6 +11,7 @@ import TextField from '../components/TextField';
 import { ErrorBanner, LoadingState } from '../components/StateViews';
 import { theme } from '../theme';
 import { supabase, OAUTH_REDIRECT_URL } from '../auth/supabase';
+import { PRIVACY_URL, TERMS_URL } from '../config';
 import { useAuthState } from '../auth/useAuthState';
 
 // Required so OAuth/browser sessions can complete and return to the app.
@@ -210,6 +211,17 @@ export default function SignInScreen() {
           <Text style={styles.sub}>
             Sign in so your garage data syncs securely. Offline work still saves on this phone.
           </Text>
+          <Text style={styles.legalLine}>
+            By signing in you agree to our{' '}
+            <Text style={styles.legalLink} onPress={() => void WebBrowser.openBrowserAsync(TERMS_URL)}>
+              Terms of Service
+            </Text>{' '}
+            and{' '}
+            <Text style={styles.legalLink} onPress={() => void WebBrowser.openBrowserAsync(PRIVACY_URL)}>
+              Privacy Policy
+            </Text>
+            .
+          </Text>
 
           <ErrorBanner message={error} />
 
@@ -348,6 +360,8 @@ const styles = StyleSheet.create({
   container: { padding: theme.spacing.md, backgroundColor: theme.colors.background },
   title: { fontSize: theme.fontSize.xxl, fontWeight: '800', color: theme.colors.text },
   sub: { fontSize: theme.fontSize.md, color: theme.colors.textMuted, marginTop: 4, marginBottom: theme.spacing.md },
+  legalLine: { fontSize: theme.fontSize.sm, color: theme.colors.textMuted, lineHeight: 20, marginBottom: theme.spacing.md },
+  legalLink: { color: theme.colors.primary, fontWeight: '800', textDecorationLine: 'underline' },
   switchBtn: { marginTop: theme.spacing.sm },
   cardTitle: { fontSize: theme.fontSize.xl, fontWeight: '800', color: theme.colors.text, marginBottom: theme.spacing.xs },
   forgotBtn: { alignSelf: 'center', paddingVertical: theme.spacing.sm },

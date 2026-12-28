@@ -12,7 +12,9 @@ import { theme } from '../theme';
 import UpdatePrompt from '../components/UpdatePrompt';
 import SubscriptionLockedScreen from '../components/SubscriptionLockedScreen';
 import GraceWarningBanner from '../components/GraceWarningBanner';
-import { initLocalStore, useLocalState } from '../data/localStore';
+import TermsGate from '../components/TermsGate';
+import { TERMS_VERSION } from '../config';
+import { hasAcceptedTerms, initLocalStore, useLocalState } from '../data/localStore';
 import { setAuthTokenGetter, setConnectivityProvider } from '../api/client';
 import { useNetInfo } from '@react-native-community/netinfo';
 import {
@@ -104,6 +106,19 @@ function AppGate() {
   const [graceDismissed, setGraceDismissed] = useState(false);
   const locked = Boolean(state.subscription?.locked && !state.subscription?.isAdmin);
   const onGrace = Boolean(state.subscription?.onGrace && !state.subscription?.isAdmin);
+  // Legal gate runs before the subscription lock: a garage that never
+  // accepted the terms sees the checkbox first (server record wins,
+  // offline cache covers offline boots; device partition never gates).
+  const termsOk = hasAcceptedTerms(TERMS_VERSION);
+  if (!termsOk) {
+    return (
+      <>
+        <StatusBar style="dark" />
+        <UpdatePrompt />
+        <TermsGate />
+      </>
+    );
+  }
   if (locked) {
     return (
       <>

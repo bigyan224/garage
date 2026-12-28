@@ -229,6 +229,12 @@ export function graceExtend() {
   return request('/auth/grace-extend', { method: 'POST' });
 }
 
+// First-run terms acceptance (checkbox gate). Server records the
+// version; the local store also caches it for offline decisions.
+export function acceptTerms(version) {
+  return request('/auth/accept-terms', { method: 'POST', body: JSON.stringify({ version }) });
+}
+
 export function pullSyncAll() {
   return request('/sync/all');
 }

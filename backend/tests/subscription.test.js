@@ -94,6 +94,11 @@ test('unknown action and bad days are rejected', () => {
   assert.throws(() => applyPlanAction({}, 'extend', 0, NOW), /Days must be/);
 });
 
+test('terms version constant is 1 and exposed for the gate', () => {
+  const { CURRENT_TERMS_VERSION } = require('../src/services/subscriptionService');
+  assert.equal(CURRENT_TERMS_VERSION, 1);
+});
+
 test('grace days surface in the plan payload', () => {
   const p = planOf({ trialEndsAt: days(-1), subscriptionEndsAt: days(1), graceDaysUsed: 2 }, NOW);
   assert.equal(p.onGrace, true);

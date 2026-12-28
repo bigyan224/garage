@@ -11,6 +11,8 @@ const EXEMPT_EXACT = new Set([
   '/api/v1/auth/me',
   // Lock-screen "+1 day" grace extension — the way out of the lock.
   '/api/v1/auth/grace-extend',
+  // Terms acceptance must work even while locked (legal record first).
+  '/api/v1/auth/accept-terms',
   '/api/v1/garages',
 ]);
 const EXEMPT_PREFIXES = ['/api/v1/health/', '/api/v1/admin'];

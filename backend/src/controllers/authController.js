@@ -30,4 +30,16 @@ const graceExtend = asyncHandler(async (req, res) => {
   });
 });
 
-module.exports = { getMe, graceExtend };
+// POST /auth/accept-terms { version }: checkbox acceptance from the
+// first-run terms gate. Exempt from the subscription gate (a locked
+// garage that never accepted still needs the legal record).
+const acceptTerms = asyncHandler(async (req, res) => {
+  if (!req.user) throw new ApiError(401, 'Sign in required');
+  const garage = await garageService.acceptTerms(req.user.garageId, req.body?.version);
+  res.json({
+    success: true,
+    data: { garage, subscription: subscriptionPayload(garage, { clerkId: req.user.clerkId }) },
+  });
+});
+
+module.exports = { getMe, graceExtend, acceptTerms };

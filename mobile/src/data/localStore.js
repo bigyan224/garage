@@ -290,7 +290,15 @@ export function canSyncNow() {
 // Prefer the server-computed payload from /auth/me; fall back to
 // deriving from the garage fields for older responses.
 function normalizeSubscription(me) {
-  if (me?.subscription) return me.subscription;
+  if (me?.subscription) {
+    // Older backend payloads lack terms fields — fall back to the
+    // garage record when present.
+    return {
+      ...me.subscription,
+      termsAcceptedVersion:
+        me.subscription.termsAcceptedVersion ?? me.garage?.termsAcceptedVersion ?? null,
+    };
+  }
   const g = me?.garage;
   if (!g) return null;
   const endsAt = g.subscriptionEndsAt || g.trialEndsAt || null;
@@ -332,6 +340,48 @@ async function applyLockedError(e) {
 
 export function isLocked() {
   return Boolean(state.subscription?.locked && !state.subscription?.isAdmin);
+}
+
+// ---------- terms acceptance (legal gate) ----------
+
+// Offline cache of the accepted terms version for the active account.
+// Server record is authoritative online; this only covers offline
+// boots so an already-accepted user is never re-gated without network.
+const TERMS_KEY = 'garage.termsAccepted'; // per-account key suffix
+let termsCache = {};
+
+function termsStorageKey() {
+  return `${TERMS_KEY}.${activeAccountKey || DEVICE_ACCOUNT}`;
+}
+
+export async function readLocalTermsVersion() {
+  try {
+    const raw = await AsyncStorage.getItem(termsStorageKey());
+    termsCache[activeAccountKey] = Number(raw) || 0;
+  } catch {
+    termsCache[activeAccountKey] = 0;
+  }
+  return termsCache[activeAccountKey] || 0;
+}
+
+export async function writeLocalTermsVersion(version) {
+  termsCache[activeAccountKey] = Number(version) || 0;
+  try {
+    await AsyncStorage.setItem(termsStorageKey(), String(termsCache[activeAccountKey]));
+  } catch {}
+}
+
+export function localTermsVersion() {
+  return termsCache[activeAccountKey] || 0;
+}
+
+// Has the active garage accepted the current terms (server payload or
+// offline cache)? Device (signed-out) partition has no garage -> true.
+export function hasAcceptedTerms(currentVersion) {
+  if (isDevicePartition()) return true;
+  const serverVersion = Number(state.subscription?.termsAcceptedVersion) || 0;
+  if (serverVersion >= currentVersion) return true;
+  return localTermsVersion() >= currentVersion;
 }
 
 // ---------- garage (tenant) selection ----------
@@ -390,6 +440,23 @@ export async function extendGraceDay() {
   needsFreshPull = true;
   await persist();
   kickSync();
+  return state.subscription;
+}
+
+// Terms gate "Agree": records acceptance server-side and caches it
+// locally so the gate never re-appears on this device (even offline).
+export async function acceptCurrentTerms(version) {
+  const data = await api.acceptTerms(version);
+  if (data?.garage) {
+    state.garages = [data.garage];
+    if (data.garage._id && data.garage._id !== state.activeGarageId) {
+      state.activeGarageId = data.garage._id;
+      api.setActiveGarageId(data.garage._id);
+    }
+  }
+  adoptSubscription(data);
+  await writeLocalTermsVersion(version);
+  await persist();
   return state.subscription;
 }
 

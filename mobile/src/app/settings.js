@@ -54,6 +54,14 @@ export default function SettingsScreen() {
   const [health, setHealth] = useState(null);
   const [error, setError] = useState('');
   const [checking, setChecking] = useState(false);
+  // Change/set password while signed in (Supabase updateUser). This is
+  // what lets a Google-signed-in user later log in with email+password
+  // without any reset email round-trip.
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordBusy, setPasswordBusy] = useState(false);
+  const [passwordMsg, setPasswordMsg] = useState('');
+  const [passwordError, setPasswordError] = useState('');
 
   const check = useCallback(async () => {
     setChecking(true);
@@ -101,6 +109,29 @@ export default function SettingsScreen() {
       Alert.alert('Could not rename garage', e.message);
     } finally {
       setSavingName(false);
+    }
+  }
+
+  async function onChangePassword() {
+    setPasswordMsg('');
+    setPasswordError('');
+    if (newPassword.length < 6) {
+      return setPasswordError('Password must be at least 6 characters.');
+    }
+    if (newPassword !== confirmPassword) {
+      return setPasswordError('Passwords do not match. Type the same password in both fields.');
+    }
+    setPasswordBusy(true);
+    try {
+      const { error: updateError } = await supabase.auth.updateUser({ password: newPassword });
+      if (updateError) throw updateError;
+      setNewPassword('');
+      setConfirmPassword('');
+      setPasswordMsg('Password changed.');
+    } catch (e) {
+      setPasswordError(e.message || 'Could not save the password. Check your internet and try again.');
+    } finally {
+      setPasswordBusy(false);
     }
   }
 
@@ -164,6 +195,31 @@ export default function SettingsScreen() {
               label="On this phone"
               value="This account's data"
             />
+            <Text style={styles.fieldLabel}>Change password</Text>
+            <TextField
+              label="New password"
+              value={newPassword}
+              onChangeText={setNewPassword}
+              placeholder="New password (6+ characters)"
+              secureTextEntry
+            />
+            <TextField
+              label="Confirm password"
+              value={confirmPassword}
+              onChangeText={setConfirmPassword}
+              placeholder="Type the same password again"
+              secureTextEntry
+              inputStyle={styles.lastFieldInput}
+            />
+            {!!passwordError && <Text style={styles.error}>{passwordError}</Text>}
+            {!!passwordMsg && <Text style={styles.successText}>{passwordMsg}</Text>}
+            <AppButton
+              title={passwordBusy ? 'Saving…' : 'Change password'}
+              onPress={onChangePassword}
+              loading={passwordBusy}
+              disabled={passwordBusy}
+              style={styles.checkBtn}
+            />
             <AppButton
               title="Sign out"
               variant="secondary"
@@ -190,10 +246,6 @@ export default function SettingsScreen() {
               label="On this phone"
               value="Last account's data"
             />
-            <Text style={styles.helpText}>
-              Sign-in could not be reached just now. Your garage data is saved on this phone
-              and will sync when you reconnect â€” nothing is lost.
-            </Text>
           </>
         ) : (
           <>
@@ -202,10 +254,6 @@ export default function SettingsScreen() {
               label="On this phone"
               value="Device data (signed-out)"
             />
-            <Text style={styles.helpText}>
-              Not signed in. You are seeing device-saved data. Sign in to see that
-              account&apos;s garage data instead â€” the two never mix.
-            </Text>
             <AppButton
               title="Sign in"
               onPress={() => router.push('/sign-in')}
@@ -227,12 +275,6 @@ export default function SettingsScreen() {
             value={`${subscription.graceRemaining ?? 0} of 3`}
           />
         )}
-        {!!subscription?.onGrace && (
-          <Text style={styles.helpText}>
-            You are running on extra grace time from the lock screen. Subscribe now â€”
-            call or WhatsApp us from Garage help below â€” before it ends and the app locks again.
-          </Text>
-        )}
       </View>
 
       <Text style={styles.section}>Garage</Text>
@@ -242,10 +284,6 @@ export default function SettingsScreen() {
           label="Your garage"
           value={activeGarage ? activeGarage.name : localState.activeGarageId ? 'â€¦' : 'Not set'}
         />
-        <Text style={styles.helpText}>
-          Every account gets its own private garage automatically. You can rename
-          yours below â€” adding more garages per account comes later.
-        </Text>
         <View style={styles.newGarageRow}>
           <View style={styles.newGarageInput}>
             <TextField
@@ -315,10 +353,6 @@ export default function SettingsScreen() {
             />
           </>
         )}
-        <Text style={[styles.helpText, styles.syncHint]}>
-          Everything works offline. Changes made without internet are saved on this phone and
-          sync automatically when connection returns.
-        </Text>
         <AppButton
           title={syncing ? 'Syncingâ€¦' : 'Sync now'}
           onPress={onSyncNow}
@@ -402,12 +436,6 @@ export default function SettingsScreen() {
               : 'â€”'
           }
         />
-        {Updates.isEnabled && !Updates.isEmbeddedLaunch && (
-          <Text style={styles.helpText}>
-            This OTA update (id above, first 8 chars) is running successfully.
-            Restart count since launch is tracked by the update system.
-          </Text>
-        )}
       </View>
       </ScrollView>
     </View>
@@ -432,7 +460,6 @@ const styles = StyleSheet.create({
   rowValue: { flex: 1, fontSize: theme.fontSize.md, fontWeight: '700', color: theme.colors.text },
   error: { color: theme.colors.error, fontSize: theme.fontSize.sm, marginTop: theme.spacing.sm },
   checkBtn: { marginTop: theme.spacing.sm },
-  syncHint: { marginTop: theme.spacing.sm },
   garageRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -449,6 +476,8 @@ const styles = StyleSheet.create({
   newGarageInput: { flex: 1 },
   addGarageBtn: { minWidth: 84 },
   lastFieldInput: { marginBottom: 0 },
+  fieldLabel: { fontSize: theme.fontSize.md, fontWeight: '800', color: theme.colors.text, marginTop: theme.spacing.md, marginBottom: theme.spacing.xs },
+  successText: { color: theme.colors.success, fontSize: theme.fontSize.sm, fontWeight: '700', marginTop: theme.spacing.sm },
   pressed: { opacity: 0.8 },
   helpText: { fontSize: theme.fontSize.md, color: theme.colors.textMuted, lineHeight: 22 },
   supportRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm, paddingVertical: theme.spacing.sm },
