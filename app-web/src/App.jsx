@@ -20,7 +20,7 @@ const NAV = [
   { id: 'register', label: 'Register', icon: <IconPlus width={24} height={24} />, center: true },
   { id: 'reports', label: 'Reports', icon: <IconChart width={24} height={24} /> },
   { id: 'dues', label: 'Dues', icon: <IconWallet width={24} height={24} /> },
-  { id: 'settings', label: 'Settings', icon: <IconSettings width={24} height={24} /> },
+  { id: 'settings', label: 'Settings', icon: <IconSettings width={24} height={24} />, isSettings: true },
 ];
 const TITLES = { home: 'GarageKhata', vehicles: 'Vehicles', register: 'Register vehicle', reports: 'Reports', dues: 'Dues', settings: 'Settings', detail: 'Vehicle' };
 
@@ -288,6 +288,15 @@ function Shell() {
         <header className="topbar">
           <h1>{title}</h1>
           {meError ? <span className="muted">offline</span> : <span className="conn-dot" title="Connected" />}
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => navigate('settings')}
+            aria-label="Settings"
+            title="Settings"
+          >
+            <IconSettings width={22} height={22} />
+          </button>
         </header>
 
         {onGrace && !graceDismissed && (
@@ -320,7 +329,7 @@ function Shell() {
         </main>
 
         <nav className="bottom-nav" aria-label="Main navigation">
-          {NAV.map((n) => (
+          {NAV.filter((n) => !n.isSettings).map((n) => (
             <button
               key={n.id}
               type="button"
