@@ -1,9 +1,12 @@
-// Auth-gate tests. Real Clerk JWT verification needs Clerk-signed tokens
-// (covered by manual device testing); here we verify the gate's shape:
-// no secret key -> legacy header tenancy; secret key + ALLOW_HEADER_TENANT
-// -> header path works; secret key without bypass -> 401.
+// Auth-gate tests. Real Supabase JWT verification is covered by the
+// live smoke check (mint a token against the project, call the API);
+// here we verify the gate's shape with the header-tenant escape hatch:
+// tokenless + bypass -> header path; without bypass -> 401; garbage
+// bearer tokens never authenticate.
 process.env.ALLOW_HEADER_TENANT = '1';
-if (!process.env.CLERK_SECRET_KEY) process.env.CLERK_SECRET_KEY = 'sk_test_dummy_for_gate_tests';
+// Must be set BEFORE requiring the app: requireAuth builds its JWKS
+// resolver at module load from SUPABASE_URL.
+process.env.SUPABASE_URL = process.env.SUPABASE_URL || 'https://afpswvjxenfjfmjilooy.supabase.co';
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
@@ -60,6 +63,19 @@ test('tokenless writes are refused even with header tenant (signed-out leak guar
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-garage-id': String(garageId) },
       body: JSON.stringify({ title: 'Leak Probe', amount: 500 }),
+    });
+    assert.equal(res.status, 401);
+  } finally {
+    if (prev !== undefined) process.env.ALLOW_HEADER_TENANT = prev;
+  }
+});
+
+test('a garbage bearer token never authenticates', async () => {
+  const prev = process.env.ALLOW_HEADER_TENANT;
+  delete process.env.ALLOW_HEADER_TENANT;
+  try {
+    const res = await fetch(base + '/api/v1/sync/all', {
+      headers: { Authorization: 'Bearer not-a-real-token', 'x-garage-id': String(garageId) },
     });
     assert.equal(res.status, 401);
   } finally {

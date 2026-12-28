@@ -1,4 +1,4 @@
-// Offline-first local store: the phone database the UI reads, plus a
+﻿// Offline-first local store: the phone database the UI reads, plus a
 // pending-operations queue synced to the server when connectivity returns.
 // Creates carry client-generated ids + idempotency keys (clientId) so a
 // retry after a lost response never duplicates a record.
@@ -39,7 +39,7 @@ const listeners = new Set();
 // Per-account partitions (store-pos pattern): each signed-in account gets
 // its own local database + pending queue, keyed by Clerk user id. The
 // signed-out/device partition is key '__device__'. Switching accounts
-// swaps partitions wholesale — account 1's unsynced work can never leak
+// swaps partitions wholesale â€” account 1's unsynced work can never leak
 // into account 2's data or sync payloads.
 const DEVICE_ACCOUNT = '__device__';
 
@@ -118,31 +118,31 @@ export function getLocalState() {
 // kept outside sync state so it survives garage switches. Clerk's live
 // state needs the network; this lets the app boot signed-in offline
 // instead of spinnering on isLoaded or treating passive expiry as sign-out.
-const LAST_CLERK_KEY = 'garage.lastClerkId';
-let lastClerkIdCache = null;
+const LAST_USER_KEY = 'garage.lastUserId';
+let lastUserIdCache = null;
 
-export async function readLastClerkId() {
-  if (lastClerkIdCache) return lastClerkIdCache;
+export async function readLastUserId() {
+  if (lastUserIdCache) return lastUserIdCache;
   try {
-    lastClerkIdCache = await AsyncStorage.getItem(LAST_CLERK_KEY);
+    lastUserIdCache = await AsyncStorage.getItem(LAST_USER_KEY);
   } catch {
-    lastClerkIdCache = null;
+    lastUserIdCache = null;
   }
-  return lastClerkIdCache;
+  return lastUserIdCache;
 }
 
-export async function persistLastClerkId(clerkId) {
+export async function persistLastUserId(clerkId) {
   if (!clerkId) return;
-  lastClerkIdCache = clerkId;
+  lastUserIdCache = clerkId;
   try {
-    await AsyncStorage.setItem(LAST_CLERK_KEY, clerkId);
+    await AsyncStorage.setItem(LAST_USER_KEY, clerkId);
   } catch {}
 }
 
-export async function clearLastClerkId() {
-  lastClerkIdCache = null;
+export async function clearLastUserId() {
+  lastUserIdCache = null;
   try {
-    await AsyncStorage.removeItem(LAST_CLERK_KEY);
+    await AsyncStorage.removeItem(LAST_USER_KEY);
   } catch {}
 }
 
@@ -245,7 +245,7 @@ function saleTotalOf(s) {
 
 // Switch the active local partition to `accountKey` (Clerk user id, or
 // '__device__' when signed out). The previous partition is persisted
-// as-is — including its pending queue — and restored untouched when
+// as-is â€” including its pending queue â€” and restored untouched when
 // that account signs back in. Returns the newly active partition.
 export async function activateAccount(accountKey) {
   const key = accountKey || DEVICE_ACCOUNT;
@@ -278,7 +278,7 @@ export function isDevicePartition() {
 }
 
 // Sync gate: while signed out (device partition) the client must NOT
-// push anything — there is no authenticated tenant to write to, and
+// push anything â€” there is no authenticated tenant to write to, and
 // the pre-auth header fallback would drop device work into whatever
 // garage was last active. Device data stays local until sign-in.
 export function canSyncNow() {
@@ -322,7 +322,7 @@ export function isSubscriptionLockedError(e) {
   return Boolean(e && (e.code === 'SUBSCRIPTION_LOCKED' || e.status === 402));
 }
 
-// Record a lock from a 402 payload (idempotent; never quarantines work —
+// Record a lock from a 402 payload (idempotent; never quarantines work â€”
 // pending ops simply wait until the plan is extended again).
 async function applyLockedError(e) {
   if (e?.subscription) state.subscription = e.subscription;
@@ -338,7 +338,7 @@ export function isLocked() {
 
 // Ensures the phone knows its garage: asks the server who the signed-in
 // user is (/auth/me provisions their unique garage on first call and
-// returns it — token identity, never a shared default), adopts it as
+// returns it â€” token identity, never a shared default), adopts it as
 // active when needed, then syncs data. Device partition stays local.
 export async function bootstrapGarages() {
   if (!canSyncNow()) return state;
@@ -399,7 +399,7 @@ export async function switchGarage(garageId) {
   if (!garageId || garageId === state.activeGarageId) return;
   state.activeGarageId = garageId;
   api.setActiveGarageId(garageId);
-  // Local data belongs to the previous garage — clear it so another
+  // Local data belongs to the previous garage â€” clear it so another
   // shop's vehicles/bills never show. Unsynced changes for the old
   // garage should be synced first; Settings warns before switching
   // while changes are pending.

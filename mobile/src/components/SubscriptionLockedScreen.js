@@ -1,9 +1,9 @@
-import { useState } from 'react';
+﻿import { useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useAuth } from '@clerk/expo';
+import { supabase } from '../auth/supabase';
 import {
-  clearLastClerkId,
+  clearLastUserId,
   extendGraceDay,
   refreshGarages,
   switchToDevicePartition,
@@ -13,7 +13,7 @@ import {
 import { theme } from '../theme';
 import { formatBs } from '../utils/nepaliDate';
 
-// Same seller support number as Settings → Garage help.
+// Same seller support number as Settings â†’ Garage help.
 const SUPPORT_PHONE = '9742906882';
 const SUPPORT_WHATSAPP_URL = `https://wa.me/977${SUPPORT_PHONE}?text=${encodeURIComponent(
   'Namaste! I want to renew my GarageKhata plan.'
@@ -26,16 +26,16 @@ function titleFor(subscription) {
 
 function messageFor(subscription, garageName) {
   if (subscription?.suspended) {
-    return `${garageName} has been stopped by the seller. Your garage data is safe and nothing is deleted — contact us to restore access.`;
+    return `${garageName} has been stopped by the seller. Your garage data is safe and nothing is deleted â€” contact us to restore access.`;
   }
   if (subscription?.planEndsAt) {
-    return `The 15-day free trial for ${garageName} has ended. Your garage data is safe and nothing is deleted — contact us to renew and keep using GarageKhata.`;
+    return `The 15-day free trial for ${garageName} has ended. Your garage data is safe and nothing is deleted â€” contact us to renew and keep using GarageKhata.`;
   }
-  return 'Your GarageKhata plan has ended. Your garage data is safe and nothing is deleted — contact us to renew.';
+  return 'Your GarageKhata plan has ended. Your garage data is safe and nothing is deleted â€” contact us to renew.';
 }
 
 export default function SubscriptionLockedScreen() {
-  const { signOut } = useAuth();
+  const signOut = () => supabase.auth.signOut();
   const state = useLocalState();
   const subscription = state.subscription;
   const garageName = state.garages?.find((g) => g._id === state.activeGarageId)?.name || 'Your garage';
@@ -46,7 +46,7 @@ export default function SubscriptionLockedScreen() {
 
   // Grace extensions: expired (never suspended) garages may claim +1 day
   // from here, up to the server cap. Undefined remaining = older cached
-  // payload — let the server decide.
+  // payload â€” let the server decide.
   const graceRemaining = subscription?.graceRemaining;
   const canExtend =
     !subscription?.suspended && (graceRemaining === undefined || graceRemaining > 0);
@@ -93,7 +93,7 @@ export default function SubscriptionLockedScreen() {
   async function onSignOut() {
     try {
       await switchToDevicePartition();
-      await clearLastClerkId();
+      await clearLastUserId();
       await signOut();
     } catch {}
   }
@@ -118,7 +118,7 @@ export default function SubscriptionLockedScreen() {
             style={({ pressed }) => [styles.graceButton, pressed && styles.pressed]}
           >
             <Ionicons name="hourglass-outline" size={22} color="#FFFFFF" />
-            <Text style={styles.buttonLabel}>{extending ? 'Extending…' : 'Extend 1 more day'}</Text>
+            <Text style={styles.buttonLabel}>{extending ? 'Extendingâ€¦' : 'Extend 1 more day'}</Text>
           </Pressable>
           <Text style={styles.graceNote}>
             {graceRemaining !== undefined
@@ -153,7 +153,7 @@ export default function SubscriptionLockedScreen() {
         style={({ pressed }) => [styles.checkButton, pressed && styles.pressed]}
       >
         <Ionicons name="refresh-outline" size={20} color={theme.colors.primary} />
-        <Text style={styles.checkLabel}>{checking ? 'Checking…' : 'I have renewed — check again'}</Text>
+        <Text style={styles.checkLabel}>{checking ? 'Checkingâ€¦' : 'I have renewed â€” check again'}</Text>
       </Pressable>
       <Pressable
         onPress={() => void onSignOut()}

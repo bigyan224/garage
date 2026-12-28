@@ -16,7 +16,7 @@
       },
       "env": {
         "EXPO_PUBLIC_API_BASE_URL": "https://garage-4mt5.onrender.com/api/v1",
-        "EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY": "pk_test_ZW5hYmxlZC1yYWJiaXQtNTcwNS5jbGVyay5hY2NvdW50cy5kZXYk"
+        "EXPO_PUBLIC_SUPABASE_URL": "https://afpswvjxenfjfmjilooy.supabase.co", "EXPO_PUBLIC_SUPABASE_KEY": "sb_publishable_rlprFc-EFmCuuiks1IyKqg_QIYmjb8v"
       }
     },
     "staging": {
@@ -28,7 +28,7 @@
       },
       "env": {
         "EXPO_PUBLIC_API_BASE_URL": "https://garage-4mt5.onrender.com/api/v1",
-        "EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY": "pk_test_ZW5hYmxlZC1yYWJiaXQtNTcwNS5jbGVyay5hY2NvdW50cy5kZXYk"
+        "EXPO_PUBLIC_SUPABASE_URL": "https://afpswvjxenfjfmjilooy.supabase.co", "EXPO_PUBLIC_SUPABASE_KEY": "sb_publishable_rlprFc-EFmCuuiks1IyKqg_QIYmjb8v"
       }
     },
     "production": {
@@ -39,7 +39,7 @@
       },
       "env": {
         "EXPO_PUBLIC_API_BASE_URL": "https://garage-4mt5.onrender.com/api/v1",
-        "EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY": "pk_test_ZW5hYmxlZC1yYWJiaXQtNTcwNS5jbGVyay5hY2NvdW50cy5kZXYk"
+        "EXPO_PUBLIC_SUPABASE_URL": "https://afpswvjxenfjfmjilooy.supabase.co", "EXPO_PUBLIC_SUPABASE_KEY": "sb_publishable_rlprFc-EFmCuuiks1IyKqg_QIYmjb8v"
       }
     }
   },

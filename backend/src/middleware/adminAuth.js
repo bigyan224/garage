@@ -1,13 +1,10 @@
 const crypto = require('crypto');
-const { clerkMiddleware, getAuth } = require('@clerk/express');
 const ApiError = require('../utils/ApiError');
-const { isAdminClerk } = require('../services/subscriptionService');
 
 // Admin authentication for /api/v1/admin/*. Primary path: simple
 // email + password login (POST /admin/login) issuing a signed admin
 // token (7-day JWT, HMAC with ADMIN_JWT_SECRET or the admin password).
-// Fallbacks kept: Clerk session for ADMIN_CLERK_IDS users, and the
-// break-glass `x-admin-key: <ADMIN_API_KEY>` header.
+// Fallback: the break-glass `x-admin-key: <ADMIN_API_KEY>` header.
 //
 // Credentials come from env (ADMIN_EMAIL / ADMIN_PASSWORD); the
 // defaults below are the seller's current login — override them on
@@ -80,8 +77,6 @@ function adminLogin(req, res, next) {
   });
 }
 
-const clerkAuth = clerkMiddleware({ clockSkewInMs: 2 * 60 * 1000 });
-
 function adminAuth(req, res, next) {
   // Break-glass shared key.
   if (secretEquals(req.header('x-admin-key'), process.env.ADMIN_API_KEY)) {
@@ -99,21 +94,7 @@ function adminAuth(req, res, next) {
     }
   }
 
-  // Clerk session for allow-listed admin users (legacy fallback).
-  const hasClerk = Boolean(process.env.CLERK_SECRET_KEY);
-  if (!hasClerk) return next(new ApiError(401, 'Admin sign-in required'));
-  return clerkAuth(req, res, (err) => {
-    if (err) return next(err);
-    let auth = null;
-    try {
-      auth = getAuth(req);
-    } catch {}
-    if (auth?.userId && isAdminClerk(auth.userId)) {
-      req.admin = { via: 'clerk', clerkId: auth.userId };
-      return next();
-    }
-    return next(new ApiError(auth?.userId ? 403 : 401, 'Admin access required'));
-  });
+  return next(new ApiError(401, 'Admin access required'));
 }
 
 module.exports = adminAuth;

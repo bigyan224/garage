@@ -1,28 +1,25 @@
 import { useEffect } from 'react';
-import { useAuth } from '@clerk/expo';
 import { router, useGlobalSearchParams } from 'expo-router';
 import { LoadingState } from '../components/StateViews';
+import { useAuthState } from '../auth/useAuthState';
 
 // Catch-all for deep links that don't match a tab/detail route — most
-// importantly OAuth redirects (garage://oauth-native-callback?...)
-// returning from the browser. Never strand the user on a blank screen:
-// wait briefly for Clerk to finish the flow, then go home.
+// importantly OAuth/email returns (garagekhata://auth/callback?code=…)
+// coming back from the browser. The root layout's deep-link handler
+// exchanges the code for a session; here we just wait for auth to
+// resolve, then go home (or to sign-in if it didn't complete).
 export default function CatchAllScreen() {
   const params = useGlobalSearchParams();
-  const { isLoaded, isSignedIn } = useAuth();
+  const { isLoaded, isSignedIn } = useAuthState();
 
   useEffect(() => {
-    const hasOAuthParams =
-      params &&
-      (params.__clerk_handshake ||
-        params.clerk_handshake ||
-        params.code ||
-        params.error);
+    const hasAuthParams =
+      params && (params.code || params.error || params.access_token || params.refresh_token);
 
-    // OAuth return: wait until Clerk has actually resolved auth before
-    // navigating Home. Previously a fixed 2.5s timer raced setActive()
-    // and could drop the user back on the sign-in screen.
-    if (hasOAuthParams) {
+    // Auth return: wait until Supabase has resolved the session before
+    // navigating Home — a fixed timer here previously raced session
+    // activation and could drop the user back on the sign-in screen.
+    if (hasAuthParams) {
       if (!isLoaded) return undefined;
       const t = setTimeout(() => {
         router.replace(isSignedIn ? '/' : '/sign-in');
@@ -36,5 +33,5 @@ export default function CatchAllScreen() {
     return () => clearTimeout(t);
   }, [params, isLoaded, isSignedIn]);
 
-  return <LoadingState message="Returning to Garage…" />;
+  return <LoadingState message="Returning to GarageKhata…" />;
 }

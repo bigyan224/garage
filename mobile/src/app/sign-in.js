@@ -3,8 +3,6 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import * as Linking from 'expo-linking';
 import NetInfo from '@react-native-community/netinfo';
-import { useAuth, useOAuth } from '@clerk/expo';
-import { useSignIn, useSignUp } from '@clerk/expo/legacy';
 import { router } from 'expo-router';
 import AppButton from '../components/AppButton';
 import GoogleG from '../components/GoogleG';
@@ -12,29 +10,36 @@ import DetailHeader from '../components/DetailHeader';
 import TextField from '../components/TextField';
 import { ErrorBanner, LoadingState } from '../components/StateViews';
 import { theme } from '../theme';
+import { supabase, OAUTH_REDIRECT_URL } from '../auth/supabase';
+import { useAuthState } from '../auth/useAuthState';
 
 // Required so OAuth/browser sessions can complete and return to the app.
 WebBrowser.maybeCompleteAuthSession();
+WebBrowser.warmUpAsync();
 
 function errMsg(e, fallback) {
-  return e?.errors?.[0]?.longMessage || e?.message || fallback;
+  return e?.message || fallback;
+}
+
+async function netError() {
+  const net = await NetInfo.fetch().catch(() => null);
+  return net && net.isConnected === false
+    ? 'You are offline — connect to the internet to sign in. Records on this phone stay available.'
+    : null;
 }
 
 export default function SignInScreen() {
-  const { isLoaded: authLoaded, isSignedIn } = useAuth();
-  const { isLoaded: signInLoaded, signIn, setActive } = useSignIn();
+  const { isLoaded: authLoaded, isSignedIn } = useAuthState();
 
-  // Single post-login navigation owner. Once Clerk reports signed-in,
-  // leave sign-in exactly once. Individual handlers must NOT also call
-  // router.back(): OAuth redirects, setActive, and back navigation can
-  // race and land the user back on this screen.
+  // Single post-login navigation owner. Once Supabase reports a
+  // session, leave sign-in exactly once. Handlers must NOT also call
+  // router.back(): deep links, session restore, and back navigation
+  // can race and land the user back on this screen.
   useEffect(() => {
     if (authLoaded && isSignedIn) {
       router.replace('/');
     }
   }, [authLoaded, isSignedIn]);
-  const { isLoaded: signUpLoaded, signUp, setActive: setActiveUp } = useSignUp();
-  const { startOAuthFlow } = useOAuth({ strategy: 'oauth_google' });
 
   const [mode, setMode] = useState('sign-in'); // 'sign-in' | 'sign-up'
   const [email, setEmail] = useState('');
@@ -43,80 +48,42 @@ export default function SignInScreen() {
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-
-  // Second-step verification (new device): Clerk parks the sign-in in
-  // needs_first_factor; the email code is only sent after prepare.
   const [googleBusy, setGoogleBusy] = useState(false);
-  const [verifyCode, setVerifyCode] = useState('');
-  const [verifySent, setVerifySent] = useState(false);
-  const [verifyBusy, setVerifyBusy] = useState(false);
 
-  // Forgot password: email -> code -> new password.
+  // Forgot password: email -> link/code -> new password (updateUser).
   const [resetMode, setResetMode] = useState(false);
   const [resetCode, setResetCode] = useState('');
   const [resetPassword, setResetPassword] = useState('');
   const [codeSent, setCodeSent] = useState(false);
   const [resetBusy, setResetBusy] = useState(false);
 
-  const loaded = signInLoaded && signUpLoaded && authLoaded;
-
-  async function ready() {
-    if (loaded && signIn && signUp && setActive && setActiveUp) return true;
-    const net = await NetInfo.fetch().catch(() => null);
-    setError(
-      net && net.isConnected === false
-        ? 'You are offline — connect to the internet to sign in. Records on this phone stay available.'
-        : 'Sign-in is still starting. Wait a moment and try again.'
-    );
-    return false;
-  }
-
-  // Clerk method calls must never crash the screen ("undefined is not a
-  // function" hid real errors before). Every call goes through here so a
-  // missing/mismatched method surfaces as a readable message instead.
-  async function safeCall(fn, fallback) {
-    if (typeof fn !== 'function') {
-      throw new Error('Sign-in service is unavailable on this device. Force-close and reopen the app, then try again.');
-    }
-    try {
-      return await fn();
-    } catch (e) {
-      throw new Error(errMsg(e, fallback));
-    }
-  }
+  const loaded = authLoaded;
 
   async function handleGoogle() {
     if (googleBusy) return;
     setError('');
+    const offline = await netError();
+    if (offline) return setError(offline);
     setGoogleBusy(true);
-
-    const timeout = new Promise((_, reject) =>
-      setTimeout(
-        () => reject(new Error('Google sign-in timed out. Check Settings — you may already be signed in.')),
-        60000
-      )
-    );
-
     try {
-      // Native OAuth flow (same wiring as store-pos): Clerk redirects to
-      // garage://oauth-native-callback, the SDK completes the session and
-      // startOAuthFlow resolves with createdSessionId. Requires the
-      // Android package registered with Clerk (done) + a build carrying
-      // the @clerk/expo plugin intent filter.
-      // No explicit scheme: Linking.createURL yields exp+garage://… in
-      // Expo Go (which CAN receive the redirect) and garage://… in
-      // built apps. Forcing scheme:'garage' breaks Expo Go OAuth return.
-      const redirectUrl = Linking.createURL('/oauth-native-callback');
-      const { createdSessionId, setActive: setSessionActive } = await safeCall(
-        () => Promise.race([startOAuthFlow({ redirectUrl }), timeout]),
-        'Google sign-in failed'
-      );
-      if (createdSessionId) {
-        await safeCall(() => setSessionActive({ session: createdSessionId }), 'Could not activate session');
-        // Navigation is handled by the isSignedIn effect above.
-      }
+      // Supabase builds the provider URL; the system browser handles
+      // Google, then redirects to garagekhata://auth/callback?code=…
+      // (registered in Supabase dashboard + app scheme).
+      const { data, error: oauthError } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: OAUTH_REDIRECT_URL, skipBrowserRedirect: true },
+      });
+      if (oauthError) throw oauthError;
+      const result = await WebBrowser.openAuthSessionAsync(data.url, OAUTH_REDIRECT_URL);
+      if (result.type !== 'success') return; // user dismissed — not an error
+      const url = result.url || '';
+      const params = Linking.parse(url);
+      const codeParam = params.queryParams?.code;
+      if (!codeParam) throw new Error('Google sign-in did not return a code. Try again.');
+      const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(codeParam);
+      if (exchangeError) throw exchangeError;
+      // Session now exists -> isSignedIn effect navigates home.
     } catch (e) {
-      // Dismissing the browser ("cancel") is not an error worth showing.
       const msg = errMsg(e, 'Google sign-in failed');
       if (!/cancel/i.test(msg)) setError(msg);
     } finally {
@@ -125,36 +92,20 @@ export default function SignInScreen() {
   }
 
   async function handleSignIn() {
-    if (!(await ready())) return;
     setError('');
-    setVerifySent(false);
-    setVerifyCode('');
+    const offline = await netError();
+    if (offline) return setError(offline);
     setBusy(true);
     try {
-      const attempt = await safeCall(
-        () => signIn.create({ identifier: email.trim(), password }),
-        'Sign-in failed'
-      );
-      if (attempt.status === 'complete') {
-        await safeCall(() => setActive({ session: attempt.createdSessionId }), 'Could not activate session');
-        return;
+      const { data, error: signInError } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+      if (signInError) throw signInError;
+      if (!data.session) {
+        setError('Sign-in needs email verification. Check your inbox or create the account again.');
       }
-      const emailCode = (attempt.supportedFirstFactors || []).find(
-        (f) => f.strategy === 'email_code'
-      );
-      if (attempt.status === 'needs_first_factor' && emailCode) {
-        await safeCall(
-          () =>
-            signIn.prepareFirstFactor({
-              strategy: 'email_code',
-              emailAddressId: emailCode.emailAddressId,
-            }),
-          'Could not send verification code'
-        );
-        setVerifySent(true);
-        return;
-      }
-      setError('Sign-in needs another step. Use "Create account" or check your email.');
+      // Session -> isSignedIn effect navigates home.
     } catch (e) {
       setError(errMsg(e, 'Sign-in failed'));
     } finally {
@@ -162,79 +113,41 @@ export default function SignInScreen() {
     }
   }
 
-  async function handleVerifySignIn() {
-    if (!(await ready())) return;
-    if (!verifyCode.trim()) {
-      setError('Enter the code from your email.');
-      return;
-    }
-    setError('');
-    setVerifyBusy(true);
-    try {
-      const attempt = await safeCall(
-        () =>
-          signIn.attemptFirstFactor({
-            strategy: 'email_code',
-            code: verifyCode.trim(),
-          }),
-        'Verification failed'
-      );
-      if (attempt.status === 'complete') {
-        await safeCall(() => setActive({ session: attempt.createdSessionId }), 'Could not activate session');
-      } else {
-        setError('Verification incomplete. Try again.');
-      }
-    } catch (e) {
-      setError(errMsg(e, 'Verification failed'));
-    } finally {
-      setVerifyBusy(false);
-    }
-  }
-
   async function handleSendResetCode() {
-    if (!(await ready())) return;
-    if (!email.trim()) {
-      setError('Enter your email first.');
-      return;
-    }
+    if (!email.trim()) return setError('Enter your email first.');
     setError('');
     setResetBusy(true);
     try {
-      await safeCall(
-        () => signIn.create({ strategy: 'reset_password_email_code', identifier: email.trim() }),
-        'Could not send reset code'
-      );
+      const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: OAUTH_REDIRECT_URL,
+      });
+      if (resetError) throw resetError;
       setCodeSent(true);
     } catch (e) {
-      setError(errMsg(e, 'Could not send reset code'));
+      setError(errMsg(e, 'Could not send reset email'));
     } finally {
       setResetBusy(false);
     }
   }
 
-  async function handleResetPassword() {
-    if (!(await ready())) return;
+  async function handleResetWithCode() {
     if (!resetCode.trim() || resetPassword.length < 8) {
-      setError('Enter the code and a new password (8+ characters).');
-      return;
+      return setError('Enter the code from your email and a new password (8+ characters).');
     }
     setError('');
     setResetBusy(true);
     try {
-      const attempt = await safeCall(
-        () =>
-          signIn.attemptFirstFactor({
-            strategy: 'reset_password_email_code',
-            code: resetCode.trim(),
-            password: resetPassword,
-          }),
-        'Password reset failed'
-      );
-      if (attempt.status === 'complete') {
-        await safeCall(() => setActive({ session: attempt.createdSessionId }), 'Could not activate session');
-      } else {
-        setError('Verification incomplete. Try again.');
-      }
+      // Recovery links carry the code in the deep link; OTP exchange
+      // works when the project sends a code instead of only a link.
+      const { error: verifyError } = await supabase.auth.verifyOtp({
+        email: email.trim(),
+        token: resetCode.trim(),
+        type: 'recovery',
+      });
+      if (verifyError) throw verifyError;
+      const { error: updateError } = await supabase.auth.updateUser({ password: resetPassword });
+      if (updateError) throw updateError;
+      // Signed in now -> isSignedIn effect navigates home.
     } catch (e) {
       setError(errMsg(e, 'Password reset failed'));
     } finally {
@@ -243,15 +156,22 @@ export default function SignInScreen() {
   }
 
   async function handleSignUpStart() {
-    if (!(await ready())) return;
     setError('');
+    const offline = await netError();
+    if (offline) return setError(offline);
     setBusy(true);
     try {
-      await safeCall(() => signUp.create({ emailAddress: email.trim(), password }), 'Sign-up failed');
-      await safeCall(
-        () => signUp.prepareEmailAddressVerification({ strategy: 'email_code' }),
-        'Could not send verification code'
-      );
+      const { data, error: signUpError } = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+        options: { emailRedirectTo: OAUTH_REDIRECT_URL },
+      });
+      if (signUpError) throw signUpError;
+      if (data.session) {
+        // Email confirmation disabled -> signed in immediately.
+        return;
+      }
+      // Confirmation email sent -> verify by code or open the link.
       setVerifying(true);
     } catch (e) {
       setError(errMsg(e, 'Sign-up failed'));
@@ -261,19 +181,17 @@ export default function SignInScreen() {
   }
 
   async function handleVerify() {
-    if (!(await ready())) return;
+    if (!code.trim()) return setError('Enter the code from your email.');
     setError('');
     setBusy(true);
     try {
-      const attempt = await safeCall(
-        () => signUp.attemptEmailAddressVerification({ code: code.trim() }),
-        'Verification failed'
-      );
-      if (attempt.status === 'complete') {
-        await safeCall(() => setActiveUp({ session: attempt.createdSessionId }), 'Could not activate session');
-        return;
-      }
-      setError('Verification incomplete. Try again or request a new code.');
+      const { error: verifyError } = await supabase.auth.verifyOtp({
+        email: email.trim(),
+        token: code.trim(),
+        type: 'signup',
+      });
+      if (verifyError) throw verifyError;
+      // Session established -> isSignedIn effect navigates home.
     } catch (e) {
       setError(errMsg(e, 'Verification failed'));
     } finally {
@@ -294,16 +212,14 @@ export default function SignInScreen() {
           </Text>
 
           <ErrorBanner message={error} />
-          {/* Required container for legacy bot protection on web; harmless on native. */}
-          <View nativeID="clerk-captcha" />
 
           {resetMode ? (
             <>
               <Text style={styles.cardTitle}>Reset password</Text>
               <Text style={styles.sub}>
                 {codeSent
-                  ? `We emailed a reset code to ${email.trim()}.`
-                  : 'Enter your email, tap Send code, then set a new password.'}
+                  ? 'Tap the reset link in your email (it opens this app), or enter the code here.'
+                  : 'Enter your email, tap Send reset email, then open the link we send.'}
               </Text>
               <TextField
                 label="Email"
@@ -314,11 +230,11 @@ export default function SignInScreen() {
                 keyboardType="email-address"
               />
               {!codeSent ? (
-                <AppButton title="Send reset code" onPress={handleSendResetCode} loading={resetBusy} />
+                <AppButton title="Send reset email" onPress={handleSendResetCode} loading={resetBusy} />
               ) : (
                 <>
                   <TextField
-                    label="Reset code"
+                    label="Reset code (if your email has one)"
                     value={resetCode}
                     onChangeText={setResetCode}
                     keyboardType="number-pad"
@@ -331,7 +247,7 @@ export default function SignInScreen() {
                     placeholder="New password (8+ characters)"
                     secureTextEntry
                   />
-                  <AppButton title="Set new password" onPress={handleResetPassword} loading={resetBusy} />
+                  <AppButton title="Set new password" onPress={handleResetWithCode} loading={resetBusy} />
                 </>
               )}
               <AppButton
@@ -351,7 +267,7 @@ export default function SignInScreen() {
             <>
               <TextField
                 label="Verification code"
-                hint={`We emailed a code to ${email.trim()}.`}
+                hint={`We emailed a code to ${email.trim()}. Or tap the link in that email to open the app signed in.`}
                 value={code}
                 onChangeText={setCode}
                 keyboardType="number-pad"
@@ -395,21 +311,6 @@ export default function SignInScreen() {
                 placeholder="Your password"
                 secureTextEntry
               />
-              {verifySent && (
-                <View style={styles.verifyBox}>
-                  <Text style={styles.sub}>
-                    We emailed a verification code to {email.trim() || 'you'}.
-                  </Text>
-                  <TextField
-                    label="Email code"
-                    value={verifyCode}
-                    onChangeText={setVerifyCode}
-                    keyboardType="number-pad"
-                    placeholder="123456"
-                  />
-                  <AppButton title="Verify sign-in" onPress={handleVerifySignIn} loading={verifyBusy} />
-                </View>
-              )}
               {mode === 'sign-in' ? (
                 <>
                   <AppButton title="Sign in" onPress={handleSignIn} loading={busy} />
@@ -449,7 +350,6 @@ const styles = StyleSheet.create({
   sub: { fontSize: theme.fontSize.md, color: theme.colors.textMuted, marginTop: 4, marginBottom: theme.spacing.md },
   switchBtn: { marginTop: theme.spacing.sm },
   cardTitle: { fontSize: theme.fontSize.xl, fontWeight: '800', color: theme.colors.text, marginBottom: theme.spacing.xs },
-  verifyBox: { marginTop: theme.spacing.md },
   forgotBtn: { alignSelf: 'center', paddingVertical: theme.spacing.sm },
   forgotText: { color: theme.colors.primary, fontSize: theme.fontSize.sm, fontWeight: '700' },
   googleBtn: {

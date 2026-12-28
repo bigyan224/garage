@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useState } from 'react';
+﻿import { useCallback, useEffect, useState } from 'react';
 import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useAuth, useUser } from '@clerk/expo';
+import { supabase } from '../auth/supabase';
+import { useAuthState } from '../auth/useAuthState';
 import { router, useFocusEffect } from 'expo-router';
 import { useNetInfo } from '@react-native-community/netinfo';
 import * as Updates from 'expo-updates';
 import { API_BASE_URL, getHealth, renameGarage } from '../api/client';
 import {
-  clearLastClerkId,
-  readLastClerkId,
+  clearLastUserId,
+  readLastUserId,
   refreshGarages,
   resetQuarantinedOps,
   switchToDevicePartition,
@@ -39,12 +40,11 @@ function InfoRow({ icon, label, value }) {
 }
 
 export default function SettingsScreen() {
-  const { isLoaded: authLoaded, isSignedIn, signOut } = useAuth();
-  const { user } = useUser();
-  const [offlineClerkId, setOfflineClerkId] = useState(null);
+  const { isLoaded: authLoaded, isSignedIn, email, name } = useAuthState();
+  const [offlineUserId, setOfflineUserId] = useState(null);
 
   useEffect(() => {
-    readLastClerkId().then(setOfflineClerkId).catch(() => {});
+    readLastUserId().then(setOfflineUserId).catch(() => {});
   }, []);
   const localState = useLocalState();
   const net = useNetInfo();
@@ -115,7 +115,7 @@ export default function SettingsScreen() {
 
   const subscription = localState.subscription;
   const planLabel = !subscription
-    ? '—'
+    ? 'â€”'
     : subscription.suspended
       ? 'Suspended'
       : subscription.locked
@@ -126,8 +126,8 @@ export default function SettingsScreen() {
             ? 'Active (paid)'
             : subscription.plan === 'trial'
               ? 'Free trial'
-              : '—';
-  let planEndsLabel = '—';
+              : 'â€”';
+  let planEndsLabel = 'â€”';
   if (subscription?.planEndsAt) {
     try {
       const bs = formatBs(new Date(subscription.planEndsAt));
@@ -141,7 +141,7 @@ export default function SettingsScreen() {
     : subscription.locked
       ? 'Expired'
       : subscription.daysLeft === null || subscription.daysLeft === undefined
-        ? '—'
+        ? 'â€”'
         : subscription.daysLeft <= 0
           ? 'Ends today'
           : `${subscription.daysLeft} day(s) left`;
@@ -157,7 +157,7 @@ export default function SettingsScreen() {
             <InfoRow
               icon="person-circle-outline"
               label="Signed in"
-              value={user?.primaryEmailAddress?.emailAddress || user?.fullName || 'Clerk user'}
+              value={email || name || 'Signed-in user'}
             />
             <InfoRow
               icon="folder-outline"
@@ -172,13 +172,13 @@ export default function SettingsScreen() {
                 // (so the bridge never treats this as passive expiry and
                 // keeps showing account data), then sign out.
                 await switchToDevicePartition();
-                await clearLastClerkId();
-                await signOut();
+                await clearLastUserId();
+                await supabase.auth.signOut();
               }}
               style={styles.checkBtn}
             />
           </>
-        ) : offlineClerkId ? (
+        ) : offlineUserId ? (
           <>
             <InfoRow
               icon="person-circle-outline"
@@ -191,8 +191,8 @@ export default function SettingsScreen() {
               value="Last account's data"
             />
             <Text style={styles.helpText}>
-              Clerk could not be reached just now. Your garage data is saved on this phone
-              and will sync when you reconnect — nothing is lost.
+              Sign-in could not be reached just now. Your garage data is saved on this phone
+              and will sync when you reconnect â€” nothing is lost.
             </Text>
           </>
         ) : (
@@ -204,7 +204,7 @@ export default function SettingsScreen() {
             />
             <Text style={styles.helpText}>
               Not signed in. You are seeing device-saved data. Sign in to see that
-              account&apos;s garage data instead — the two never mix.
+              account&apos;s garage data instead â€” the two never mix.
             </Text>
             <AppButton
               title="Sign in"
@@ -229,8 +229,8 @@ export default function SettingsScreen() {
         )}
         {!!subscription?.onGrace && (
           <Text style={styles.helpText}>
-            You are running on extra grace time from the lock screen. Subscribe now —
-            call or WhatsApp us from Garage help below — before it ends and the app locks again.
+            You are running on extra grace time from the lock screen. Subscribe now â€”
+            call or WhatsApp us from Garage help below â€” before it ends and the app locks again.
           </Text>
         )}
       </View>
@@ -240,11 +240,11 @@ export default function SettingsScreen() {
         <InfoRow
           icon="business-outline"
           label="Your garage"
-          value={activeGarage ? activeGarage.name : localState.activeGarageId ? '…' : 'Not set'}
+          value={activeGarage ? activeGarage.name : localState.activeGarageId ? 'â€¦' : 'Not set'}
         />
         <Text style={styles.helpText}>
           Every account gets its own private garage automatically. You can rename
-          yours below — adding more garages per account comes later.
+          yours below â€” adding more garages per account comes later.
         </Text>
         <View style={styles.newGarageRow}>
           <View style={styles.newGarageInput}>
@@ -260,7 +260,7 @@ export default function SettingsScreen() {
             />
           </View>
           <AppButton
-            title={savingName ? 'Saving…' : 'Save'}
+            title={savingName ? 'Savingâ€¦' : 'Save'}
             onPress={onSaveGarageName}
             loading={savingName}
             disabled={!activeGarage || garageNameDraft.trim().length < 2 || !garageNameDirty}
@@ -320,7 +320,7 @@ export default function SettingsScreen() {
           sync automatically when connection returns.
         </Text>
         <AppButton
-          title={syncing ? 'Syncing…' : 'Sync now'}
+          title={syncing ? 'Syncingâ€¦' : 'Sync now'}
           onPress={onSyncNow}
           loading={syncing}
           style={styles.checkBtn}
@@ -333,7 +333,7 @@ export default function SettingsScreen() {
         <InfoRow
           icon="cloud-done"
           label="Database"
-          value={health ? health.database : error ? 'Not reachable' : 'Checking…'}
+          value={health ? health.database : error ? 'Not reachable' : 'Checkingâ€¦'}
         />
         {!!health && <InfoRow icon="calendar" label="Today (BS)" value={health.todayBS} />}
         {!!error && <Text style={styles.error}>{error}</Text>}
@@ -389,7 +389,7 @@ export default function SettingsScreen() {
             Updates.isEnabled
               ? Updates.isEmbeddedLaunch
                 ? 'Built-in (no OTA yet)'
-                : `Update ${Updates.updateId ? Updates.updateId.slice(0, 8) : '…'}`
+                : `Update ${Updates.updateId ? Updates.updateId.slice(0, 8) : 'â€¦'}`
               : 'Built-in (Expo Go/dev)'
           }
         />
@@ -399,7 +399,7 @@ export default function SettingsScreen() {
           value={
             Updates.createdAt
               ? new Date(Updates.createdAt).toLocaleString('en-GB')
-              : '—'
+              : 'â€”'
           }
         />
         {Updates.isEnabled && !Updates.isEmbeddedLaunch && (

@@ -1,10 +1,9 @@
-import { ClerkProvider, useAuth } from "@clerk/expo";
 import * as WebBrowser from 'expo-web-browser';
 
 // Complete pending OAuth/browser auth sessions (e.g. Google sign-in
 // redirect) at app entry — must run outside any screen component.
 WebBrowser.maybeCompleteAuthSession();
-import { tokenCache } from "@clerk/expo/token-cache";
+import * as Linking from 'expo-linking';
 import { useEffect, useRef, useState } from 'react';
 import { Stack } from 'expo-router';
 import * as Updates from 'expo-updates';
@@ -16,22 +15,27 @@ import GraceWarningBanner from '../components/GraceWarningBanner';
 import { initLocalStore, useLocalState } from '../data/localStore';
 import { setAuthTokenGetter, setConnectivityProvider } from '../api/client';
 import { useNetInfo } from '@react-native-community/netinfo';
-import { activateAccount, persistLastClerkId, readLastClerkId } from '../data/localStore';
-// (readLastClerkId used at boot below to restore last account partition)
-
-const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY ?? "";
-
-if (!publishableKey) {
-  throw new Error("Missing EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY. Add your key to .env.local.\nRun: 1) clerk auth login  2) clerk link  3) clerk env pull — then restart the dev server.");
-}
+import {
+  activateAccount,
+  persistLastUserId,
+  readLastUserId,
+} from '../data/localStore';
+import { supabase } from '../auth/supabase';
+import { useAuthState } from '../auth/useAuthState';
+// (readLastUserId used at boot below to restore last account partition)
 
 function AuthTokenBridge() {
-  const { getToken, userId, isLoaded } = useAuth();
+  const { session, userId, isLoaded } = useAuthState();
   const net = useNetInfo();
   useEffect(() => {
-    setAuthTokenGetter(() => getToken());
+    setAuthTokenGetter(async () => {
+      // getSession returns the cached access token (auto-refreshed by
+      // the client while foregrounded); null when signed out.
+      const { data } = await supabase.auth.getSession();
+      return data.session?.access_token || null;
+    });
     return () => setAuthTokenGetter(null);
-  }, [getToken]);
+  }, []);
   // Account partition switching (store-pos pattern): signed-in -> that
   // account's partition; signed-out -> device partition. Passive session
   // expiry is detected (loaded + no user): keep the account partition and
@@ -58,9 +62,37 @@ function AuthTokenBridge() {
     setConnectivityProvider(() => net.isConnected !== false);
   }, [net.isConnected]);
   useEffect(() => {
-    if (isLoaded && userId) persistLastClerkId(userId).catch(() => {});
+    if (isLoaded && userId) persistLastUserId(userId).catch(() => {});
   }, [isLoaded, userId]);
+  useEffect(() => {
+    void session;
+  }, [session]);
   return null;
+}
+
+// OAuth / email-confirm deep links (garagekhata://auth/callback?code=…)
+// can arrive while the app is running — exchange the PKCE code for a
+// session here so confirmations and Google returns complete anywhere.
+function useOAuthDeepLinks() {
+  useEffect(() => {
+    let mounted = true;
+    async function handleUrl(url) {
+      if (!mounted || !url) return;
+      try {
+        const params = Linking.parse(url);
+        const codeParam = params.queryParams?.code;
+        if (codeParam) {
+          await supabase.auth.exchangeCodeForSession(codeParam);
+        }
+      } catch {}
+    }
+    Linking.getInitialURL().then(handleUrl).catch(() => {});
+    const sub = Linking.addEventListener('url', (e) => handleUrl(e.url));
+    return () => {
+      mounted = false;
+      sub.remove();
+    };
+  }, []);
 }
 
 // Subscription gate: a garage whose trial/plan ended (or that the
@@ -98,6 +130,7 @@ function AppGate() {
         <Stack.Screen name="add-expense" />
         <Stack.Screen name="settings" />
         <Stack.Screen name="sign-in" />
+        <Stack.Screen name="[...rest]" />
       </Stack>
     </>
   );
@@ -107,24 +140,25 @@ export default function RootLayout() {
   // OTA: UpdatePrompt checks/downloads in the background during use and
   // offers a one-tap restart when ready. Nothing auto-restarts the app
   // mid-work. (No-ops in Expo Go / development.)
+  useOAuthDeepLinks();
 
   useEffect(() => {
     (async () => {
       await initLocalStore().catch(() => {});
       // Cold boot into the last signed-in account's partition so the
-      // app opens on that account's data even before Clerk resolves
-      // (store-pos local-scope pattern). If Clerk later reports a
-      // different signed-in user, AuthTokenBridge swaps partitions.
+      // app opens on that account's data even before auth resolves
+      // (store-pos local-scope pattern). If auth later reports a
+      // different signed-in user, the bridge swaps partitions.
       try {
-        const lastId = await readLastClerkId();
+        const lastId = await readLastUserId();
         if (lastId) await activateAccount(lastId);
       } catch {}
     })();
   }, []);
   return (
-    <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
+    <>
       <AuthTokenBridge />
       <AppGate />
-    </ClerkProvider>
+    </>
   );
 }
