@@ -1,5 +1,5 @@
 ﻿import { useCallback, useEffect, useState } from 'react';
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../auth/supabase';
 import { useAuthState } from '../auth/useAuthState';
@@ -17,6 +17,7 @@ import {
   useLocalState,
 } from '../data/localStore';
 import TextField from '../components/TextField';
+import FormScrollView from '../components/FormScrollView';
 import AppButton from '../components/AppButton';
 import DetailHeader from '../components/DetailHeader';
 import { theme } from '../theme';
@@ -180,7 +181,7 @@ export default function SettingsScreen() {
   return (
     <View style={styles.wrapper}>
       <DetailHeader title="Settings" />
-      <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+      <FormScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Text style={styles.section}>Account</Text>
       <View style={styles.card}>
         {authLoaded && isSignedIn ? (
@@ -437,7 +438,7 @@ export default function SettingsScreen() {
           }
         />
       </View>
-      </ScrollView>
+      </FormScrollView>
     </View>
   );
 }

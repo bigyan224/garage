@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
@@ -14,6 +14,7 @@ import BsDatePicker from '../../../components/BsDatePicker';
 import DetailHeader from '../../../components/DetailHeader';
 import PaymentModeSwitch from '../../../components/PaymentModeSwitch';
 import TextField from '../../../components/TextField';
+import FormScrollView from '../../../components/FormScrollView';
 import { ErrorBanner, ErrorState, LoadingState } from '../../../components/StateViews';
 import { theme } from '../../../theme';
 import { formatNPR } from '../../../utils/format';
@@ -170,7 +171,7 @@ function EditServiceForm({ vehicleId, recordId, record }) {
   return (
     <View style={styles.wrapper}>
       <DetailHeader title="Edit service" />
-      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+      <FormScrollView contentContainerStyle={styles.container}>
         <ErrorBanner message={error} />
 
         <SectionCard icon="calendar" title="Visit">
@@ -277,7 +278,7 @@ function EditServiceForm({ vehicleId, recordId, record }) {
           <Ionicons name="trash-outline" size={18} color={theme.colors.error} />
           <Text style={styles.deleteLabel}>Delete this record</Text>
         </Pressable>
-      </ScrollView>
+      </FormScrollView>
     </View>
   );
 }

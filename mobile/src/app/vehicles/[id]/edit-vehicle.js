@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import AppButton from '../../../components/AppButton';
@@ -7,6 +7,7 @@ import DetailHeader from '../../../components/DetailHeader';
 import NepaliPlate from '../../../components/NepaliPlate';
 import VehicleTypeSwitch from '../../../components/VehicleTypeSwitch';
 import TextField from '../../../components/TextField';
+import FormScrollView from '../../../components/FormScrollView';
 import { ErrorBanner, ErrorState, LoadingState } from '../../../components/StateViews';
 import { isStoreLoaded, updateVehicleInfo, useLocalState } from '../../../data/localStore';
 import { getVehicleById } from '../../../data/selectors';
@@ -139,7 +140,7 @@ function EditVehicleForm({ vehicleId, vehicle }) {
   return (
     <View style={styles.wrapper}>
       <DetailHeader title="Edit vehicle" />
-      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+      <FormScrollView contentContainerStyle={styles.container}>
         <ErrorBanner message={error} />
 
         <SectionCard icon="bicycle" title="Vehicle">
@@ -203,7 +204,7 @@ function EditVehicleForm({ vehicleId, vehicle }) {
         </SectionCard>
 
         <AppButton title="Save changes" onPress={onSubmit} loading={saving} />
-      </ScrollView>
+      </FormScrollView>
     </View>
   );
 }

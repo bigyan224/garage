@@ -12,6 +12,26 @@ const { planOf, applyPlanAction } = require('./subscriptionService');
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const dueOf = (r) => Math.max(round2((r.totalCost || 0) - (r.amountPaid || 0)), 0);
 
+// App pings POST /auth/heartbeat every ~30s while foregrounded, so a
+// lastSeenAt fresher than this window means the app is open right now.
+const ONLINE_WINDOW_MS = 2 * 60 * 1000;
+
+function presenceOf(owner) {
+  if (!owner) return null;
+  const lastSeenAt = owner.lastSeenAt || null;
+  const lastSeenTime = lastSeenAt ? new Date(lastSeenAt).getTime() : NaN;
+  return {
+    deviceId: owner.deviceId || '',
+    deviceName: owner.deviceName || '',
+    devicePlatform: owner.devicePlatform || '',
+    deviceOsVersion: owner.deviceOsVersion || '',
+    appVersion: owner.appVersion || '',
+    lastLoginAt: owner.lastLoginAt || null,
+    lastSeenAt,
+    isOnline: !Number.isNaN(lastSeenTime) && Date.now() - lastSeenTime <= ONLINE_WINDOW_MS,
+  };
+}
+
 function garageView(garage, owner) {
   const plan = planOf(garage);
   return {
@@ -22,7 +42,13 @@ function garageView(garage, owner) {
     isDefault: Boolean(garage.isDefault),
     ownerClerkId: garage.ownerClerkId || null,
     owner: owner
-      ? { _id: String(owner._id), clerkId: owner.clerkId, name: owner.name || '', email: owner.email || '' }
+      ? {
+          _id: String(owner._id),
+          clerkId: owner.clerkId,
+          name: owner.name || '',
+          email: owner.email || '',
+          ...presenceOf(owner),
+        }
       : null,
     ...plan,
     createdAt: garage.createdAt,

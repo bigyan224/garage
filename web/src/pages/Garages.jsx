@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import api from '../api.js';
 import { downloadCsv, fmtDate, fmtMoney } from '../utils.js';
-import { Badge, DaysLeft, Empty, ErrorBar, Spinner } from '../components/ui.jsx';
+import { Badge, DaysLeft, Empty, ErrorBar, Presence, Spinner } from '../components/ui.jsx';
 
 const SORTS = {
   newest: (a, b) => new Date(b.createdAt) - new Date(a.createdAt),
@@ -116,7 +116,7 @@ export default function Garages({ onOpenGarage }) {
                 {sorted.map((g) => (
                   <tr key={g._id} className="clickable" onClick={() => onOpenGarage(g._id)}>
                     <td><strong>{g.name}</strong><br /><span className="muted">Created {fmtDate(g.createdAt)}</span></td>
-                    <td>{g.owner?.name || '—'}<br /><span className="muted">{g.owner?.email || g.ownerClerkId || '—'}</span></td>
+                    <td>{g.owner?.name || '—'}<br /><span className="muted">{g.owner?.email || g.ownerClerkId || '—'}</span><br /><Presence owner={g.owner} /></td>
                     <td><Badge garage={g} /><br /><DaysLeft garage={g} /></td>
                     <td>{fmtDate(g.planEndsAt)}</td>
                     <td>{g.stats?.counts?.vehicles ?? 0} / {g.stats?.counts?.services ?? 0}</td>

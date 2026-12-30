@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import api from '../api.js';
-import { fmtDate, fmtMoney } from '../utils.js';
-import { Badge, DaysLeft, Empty, ErrorBar, Spinner, StatCard } from '../components/ui.jsx';
+import { fmtDate, fmtDateTime, fmtMoney } from '../utils.js';
+import { Badge, DaysLeft, Empty, ErrorBar, Presence, Spinner, StatCard } from '../components/ui.jsx';
 
 const PAYMENT_METHODS = ['Cash', 'eSewa', 'Khalti', 'Bank transfer', 'FonePay', 'Other'];
 
@@ -277,6 +277,12 @@ export default function GarageDetail({ id, onBack, onDeleted }) {
 
   const g = detail.garage;
   const s = g.stats;
+  const owner = g.owner;
+  const deviceOsLabel = !owner?.devicePlatform
+    ? ''
+    : owner.devicePlatform === 'android'
+      ? `Android${owner.deviceOsVersion ? ` API ${owner.deviceOsVersion}` : ''}`
+      : `${owner.devicePlatform} ${owner.deviceOsVersion || ''}`.trim();
   const tabs = [
     ['recent', 'Recent activity'],
     ['vehicles', 'Vehicles'],
@@ -350,6 +356,46 @@ export default function GarageDetail({ id, onBack, onDeleted }) {
           </div>
         </form>
         <p className="muted">Garage ID: <code>{g._id}</code> · Owner Clerk ID: <code>{g.ownerClerkId || '—'}</code></p>
+      </div>
+
+      <div className="card">
+        <div className="row">
+          <h3 style={{ margin: 0 }}>Phone &amp; activity</h3>
+          <span className="spacer" />
+          <button className="secondary small" onClick={load}>Refresh</button>
+        </div>
+        {owner && (owner.lastSeenAt || owner.lastLoginAt) ? (
+          <div className="form-grid" style={{ marginTop: 12 }}>
+            <div>
+              <div className="muted">Status</div>
+              <Presence owner={owner} />
+            </div>
+            <div>
+              <div className="muted">Phone (device)</div>
+              <div>{owner.deviceName || '—'}{deviceOsLabel ? <span className="muted"> · {deviceOsLabel}</span> : null}</div>
+            </div>
+            <div>
+              <div className="muted">App version</div>
+              <div>{owner.appVersion || '—'}</div>
+            </div>
+            <div>
+              <div className="muted">Last login</div>
+              <div>{fmtDateTime(owner.lastLoginAt)}</div>
+            </div>
+            <div>
+              <div className="muted">Last seen</div>
+              <div>{fmtDateTime(owner.lastSeenAt)}{owner.isOnline ? <span className="muted"> (online now)</span> : null}</div>
+            </div>
+          </div>
+        ) : (
+          <p className="muted">
+            No device activity recorded yet. It appears here after the owner opens the app
+            on their phone (signs in / brings it to the foreground).
+          </p>
+        )}
+        <p className="muted" style={{ marginBottom: 0 }}>
+          “Online now” means the app pinged this server from the owner&apos;s phone within the last 2 minutes while foregrounded.
+        </p>
       </div>
 
       <div className="card">

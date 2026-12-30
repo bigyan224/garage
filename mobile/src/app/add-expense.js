@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import BsDatePicker from '../components/BsDatePicker';
 import { createExpense } from '../data/localStore';
@@ -7,6 +7,7 @@ import { bsToAd, toAdDateString, todayBs } from '../utils/nepaliDate';
 import AppButton from '../components/AppButton';
 import DetailHeader from '../components/DetailHeader';
 import TextField from '../components/TextField';
+import FormScrollView from '../components/FormScrollView';
 import { ErrorBanner } from '../components/StateViews';
 import { theme } from '../theme';
 
@@ -45,7 +46,7 @@ export default function AddExpenseScreen() {
   return (
     <View style={styles.wrapper}>
       <DetailHeader title="Add Expense" />
-      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+      <FormScrollView contentContainerStyle={styles.container}>
         <ErrorBanner message={error} />
         <TextField
           label="Expense"
@@ -84,7 +85,7 @@ export default function AddExpenseScreen() {
         <TextField label="Notes (optional)" value={notes} onChangeText={setNotes} multiline />
 
         <AppButton title="Save expense" onPress={onSubmit} loading={saving} />
-      </ScrollView>
+      </FormScrollView>
     </View>
   );
 }

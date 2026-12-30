@@ -42,4 +42,21 @@ const acceptTerms = asyncHandler(async (req, res) => {
   });
 });
 
-module.exports = { getMe, graceExtend, acceptTerms };
+// POST /auth/heartbeat { deviceId, deviceName, platform, osVersion,
+// appVersion, sessionStartedAt }: device presence ping from the
+// signed-in app (admin panel shows phone + last login + online now).
+// Exempt from the subscription gate like /me.
+const heartbeat = asyncHandler(async (req, res) => {
+  if (!req.user) throw new ApiError(401, 'Sign in required');
+  const user = await authService.recordHeartbeat(req.user.clerkId, req.body || {});
+  res.json({
+    success: true,
+    data: {
+      lastSeenAt: user?.lastSeenAt || null,
+      lastLoginAt: user?.lastLoginAt || null,
+      isOnline: true,
+    },
+  });
+});
+
+module.exports = { getMe, graceExtend, acceptTerms, heartbeat };

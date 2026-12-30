@@ -1,12 +1,14 @@
-import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useContext, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { createSale } from '../data/localStore';
 import AppButton from '../components/AppButton';
 import DetailHeader from '../components/DetailHeader';
 import PaymentModeSwitch from '../components/PaymentModeSwitch';
 import TextField from '../components/TextField';
+import FormScrollView from '../components/FormScrollView';
 import { ErrorBanner } from '../components/StateViews';
 import { theme } from '../theme';
 import { formatNPR } from '../utils/format';
@@ -16,6 +18,8 @@ import { formatNPR } from '../utils/format';
 const SALE_PRESETS = ['Bike wash', 'Engine oil', 'Helmet', 'Tube', 'Mirror'];
 
 export default function QuickSaleScreen() {
+  const insets = useContext(SafeAreaInsetsContext);
+  const bottomInset = insets?.bottom ?? 0;
   const [itemName, setItemName] = useState('');
   const [amount, setAmount] = useState('');
   const [amountPaid, setAmountPaid] = useState('');
@@ -60,7 +64,7 @@ export default function QuickSaleScreen() {
   return (
     <View style={styles.wrapper}>
       <DetailHeader title="Quick Sale" />
-      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+      <FormScrollView contentContainerStyle={[styles.container, { paddingBottom: bottomInset + theme.spacing.lg }]}>
         <ErrorBanner message={error} />
         <Text style={styles.label}>Quick add item</Text>
         <View style={styles.presetWrap}>
@@ -122,7 +126,7 @@ export default function QuickSaleScreen() {
           <Text style={styles.totalValue}>{formatNPR(total)}</Text>
         </View>
         <AppButton title="Save sale" onPress={onSubmit} loading={saving} />
-      </ScrollView>
+      </FormScrollView>
     </View>
   );
 }

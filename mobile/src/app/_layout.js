@@ -22,8 +22,10 @@ import {
   persistLastUserId,
   readLastUserId,
 } from '../data/localStore';
+import { AppState } from 'react-native';
 import { supabase } from '../auth/supabase';
 import { useAuthState } from '../auth/useAuthState';
+import { noteSignedInUser, pingPresence } from '../auth/devicePresence';
 // (readLastUserId used at boot below to restore last account partition)
 
 function AuthTokenBridge() {
@@ -65,6 +67,29 @@ function AuthTokenBridge() {
   }, [net.isConnected]);
   useEffect(() => {
     if (isLoaded && userId) persistLastUserId(userId).catch(() => {});
+  }, [isLoaded, userId]);
+  // Device presence heartbeat for the admin panel: ping on sign-in /
+  // foreground, then every 30s while foregrounded. Silent on failure.
+  useEffect(() => {
+    if (!isLoaded || !userId) {
+      noteSignedInUser(null);
+      return undefined;
+    }
+    noteSignedInUser(userId);
+    let stopped = false;
+    const ping = () => {
+      if (!stopped) pingPresence().catch(() => {});
+    };
+    ping();
+    const interval = setInterval(ping, 30000);
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') ping();
+    });
+    return () => {
+      stopped = true;
+      clearInterval(interval);
+      sub.remove();
+    };
   }, [isLoaded, userId]);
   useEffect(() => {
     void session;

@@ -1,11 +1,12 @@
 
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { getServicesForVehicle, getVehicleById } from '../../../data/selectors';
 import { isStoreLoaded, updateService, useLocalState } from '../../../data/localStore';
 import AppButton from '../../../components/AppButton';
 import DetailHeader from '../../../components/DetailHeader';
+import FormScrollView from '../../../components/FormScrollView';
 import NepaliPlate from '../../../components/NepaliPlate';
 import ServiceRecordCard from '../../../components/ServiceRecordCard';
 import { EmptyState, ErrorState, LoadingState } from '../../../components/StateViews';
@@ -82,7 +83,7 @@ export default function VehicleProfileScreen() {
   return (
     <View style={styles.wrapper}>
       <DetailHeader title={headerTitle} />
-      <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+      <FormScrollView style={styles.screen} contentContainerStyle={styles.content}>
         {/* Vehicle summary */}
         <View style={styles.summaryCard}>
           <View style={styles.summaryTop}>
@@ -209,7 +210,7 @@ export default function VehicleProfileScreen() {
             />
           ))
         )}
-      </ScrollView>
+      </FormScrollView>
     </View>
   );
 }

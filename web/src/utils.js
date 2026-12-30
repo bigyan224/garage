@@ -1,4 +1,14 @@
 export const fmtDate = (v) => (v ? new Date(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
+export const fmtDateTime = (v) =>
+  v
+    ? new Date(v).toLocaleString('en-GB', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : '—';
 export const fmtMoney = (v) => `Rs ${Number(v || 0).toLocaleString('en-IN')}`;
 export const fmtNum = (v) => Number(v || 0).toLocaleString('en-IN');
 

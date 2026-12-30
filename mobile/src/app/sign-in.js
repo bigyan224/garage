@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import * as Linking from 'expo-linking';
 import NetInfo from '@react-native-community/netinfo';
@@ -8,6 +8,7 @@ import AppButton from '../components/AppButton';
 import GoogleG from '../components/GoogleG';
 import DetailHeader from '../components/DetailHeader';
 import TextField from '../components/TextField';
+import FormScrollView from '../components/FormScrollView';
 import { ErrorBanner, LoadingState } from '../components/StateViews';
 import { theme } from '../theme';
 import { supabase, OAUTH_REDIRECT_URL } from '../auth/supabase';
@@ -206,7 +207,7 @@ export default function SignInScreen() {
       {!loaded ? (
         <LoadingState message="Loading sign-in…" />
       ) : (
-        <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+        <FormScrollView contentContainerStyle={styles.container}>
           <Text style={styles.title}>Garage sign in</Text>
           <Text style={styles.sub}>
             Sign in so your garage data syncs securely. Offline work still saves on this phone.
@@ -349,7 +350,7 @@ export default function SignInScreen() {
               )}
             </>
           )}
-        </ScrollView>
+        </FormScrollView>
       )}
     </View>
   );

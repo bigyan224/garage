@@ -1,6 +1,8 @@
+import { useContext } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router, Tabs } from 'expo-router';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import ConnectionStatusButton from '../../components/ConnectionStatusButton';
 import { useLocalState } from '../../data/localStore';
 import { dashboardStats } from '../../data/selectors';
@@ -26,6 +28,14 @@ function HeaderGear() {
 }
 
 export default function TabLayout() {
+  // Android system nav bar: ~48dp with 3-button nav, a small pill with
+  // gesture nav, 0 without. A fixed height/paddingBottom lets the system
+  // bar draw over the tab buttons; React Navigation only auto-adds the
+  // inset when height is unset (store-pos pattern), so add it manually.
+  // Read the context directly (null-safe) instead of useSafeAreaInsets(),
+  // which throws when no provider value is present yet.
+  const insets = useContext(SafeAreaInsetsContext);
+  const bottomPad = Math.max(insets?.bottom ?? 0, 8);
   const state = useLocalState();
   const pendingCount = dashboardStats(state).pendingCount;
 
@@ -44,7 +54,7 @@ export default function TabLayout() {
         ),
         tabBarActiveTintColor: theme.colors.primary,
         tabBarInactiveTintColor: theme.colors.tabInactive,
-        tabBarStyle: styles.tabBar,
+        tabBarStyle: [styles.tabBar, { height: 58 + bottomPad, paddingBottom: bottomPad }],
         tabBarLabelStyle: styles.tabLabel,
       }}
     >
@@ -85,12 +95,12 @@ export default function TabLayout() {
 }
 
 const styles = StyleSheet.create({
+  // Height/paddingBottom come from useSafeAreaInsets in TabLayout
+  // (58 + bottomPad tall, so the icon/label area stays 58dp as before).
   tabBar: {
     backgroundColor: theme.colors.surface,
     borderTopColor: theme.colors.border,
     borderTopWidth: 1,
-    height: 66,
-    paddingBottom: 8,
     paddingTop: 4,
     elevation: 6,
   },

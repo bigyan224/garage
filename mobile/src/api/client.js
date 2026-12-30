@@ -152,6 +152,12 @@ export function getHealth() {
   return request('/health');
 }
 
+// Device presence ping (admin panel: which phone / last login / online).
+// Best-effort: callers swallow errors (offline phones simply go stale).
+export function sendHeartbeat(payload) {
+  return request('/auth/heartbeat', { method: 'POST', body: JSON.stringify(payload) });
+}
+
 export function getActiveServices(limit = 5) {
   return request(`/service-records/active?limit=${limit}`).then((d) => d.serviceRecords);
 }

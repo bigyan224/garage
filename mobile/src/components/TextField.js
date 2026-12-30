@@ -1,7 +1,10 @@
+import { useContext } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { theme } from '../theme';
+import { FormScrollContext } from './FormScrollView';
 
-export default function TextField({ label, hint, error, inputStyle, ...inputProps }) {
+export default function TextField({ label, hint, error, inputStyle, onFocus, onBlur, ...inputProps }) {
+  const formScroll = useContext(FormScrollContext);
   return (
     <View style={styles.wrap}>
       {!!label && <Text style={styles.label}>{label}</Text>}
@@ -9,6 +12,14 @@ export default function TextField({ label, hint, error, inputStyle, ...inputProp
       <TextInput
         placeholderTextColor={theme.colors.placeholder}
         style={[styles.input, inputProps.multiline && styles.multiline, inputStyle]}
+        onFocus={(event) => {
+          onFocus?.(event);
+          formScroll?.onFieldFocus?.(event);
+        }}
+        onBlur={(event) => {
+          onBlur?.(event);
+          formScroll?.onFieldBlur?.(event);
+        }}
         {...inputProps}
       />
       {!!error && <Text style={styles.error}>{error}</Text>}

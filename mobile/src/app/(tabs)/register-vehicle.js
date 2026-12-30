@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { createVehicleRegistration, useLocalState } from '../../data/localStore';
@@ -9,6 +9,7 @@ import AppButton from '../../components/AppButton';
 import NepaliPlate from '../../components/NepaliPlate';
 import VehicleTypeSwitch from '../../components/VehicleTypeSwitch';
 import TextField from '../../components/TextField';
+import FormScrollView from '../../components/FormScrollView';
 import { ErrorBanner } from '../../components/StateViews';
 import { theme } from '../../theme';
 
@@ -92,7 +93,7 @@ export default function RegisterVehicleScreen() {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+    <FormScrollView contentContainerStyle={styles.container}>
       <ErrorBanner message={error} />
 
       <SectionCard icon="bicycle" title="Vehicle">
@@ -178,7 +179,7 @@ export default function RegisterVehicleScreen() {
       </SectionCard>
 
       <AppButton title="Register vehicle" onPress={onSubmit} loading={saving} />
-    </ScrollView>
+    </FormScrollView>
   );
 }
 

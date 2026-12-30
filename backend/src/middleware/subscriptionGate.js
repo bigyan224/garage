@@ -13,6 +13,8 @@ const EXEMPT_EXACT = new Set([
   '/api/v1/auth/grace-extend',
   // Terms acceptance must work even while locked (legal record first).
   '/api/v1/auth/accept-terms',
+  // Presence heartbeat: admin must see a locked garage's phone activity.
+  '/api/v1/auth/heartbeat',
   '/api/v1/garages',
 ]);
 const EXEMPT_PREFIXES = ['/api/v1/health/', '/api/v1/admin'];

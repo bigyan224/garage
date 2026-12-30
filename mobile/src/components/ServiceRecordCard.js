@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { theme } from '../theme';
 import { Ionicons } from '@expo/vector-icons';
 import { formatNPR } from '../utils/format';
 import NepaliPlate from './NepaliPlate';
+import { FormScrollContext } from './FormScrollView';
 
 function StatusChip({ record }) {
   const completed = record.status === 'completed';
@@ -23,6 +24,7 @@ export default function ServiceRecordCard({
   onRecordPayment,
   onEdit,
 }) {
+  const formScroll = useContext(FormScrollContext);
   const bs = record.serviceDateBS;
   const parts = record.partsUsed || [];
   const due = record.dueAmount ?? Math.max((record.totalCost || 0) - (record.amountPaid || 0), 0);
@@ -147,6 +149,8 @@ export default function ServiceRecordCard({
           <TextInput
             value={payAmount}
             onChangeText={setPayAmount}
+            onFocus={formScroll?.onFieldFocus}
+            onBlur={formScroll?.onFieldBlur}
             keyboardType="decimal-pad"
             placeholder={`Amount received (Rs) — due ${formatNPR(due)}`}
             placeholderTextColor={theme.colors.placeholder}

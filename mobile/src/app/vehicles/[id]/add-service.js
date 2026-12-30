@@ -1,13 +1,15 @@
-import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useContext, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { createService } from '../../../data/localStore';
 import AppButton from '../../../components/AppButton';
 import BsDatePicker from '../../../components/BsDatePicker';
 import DetailHeader from '../../../components/DetailHeader';
 import PaymentModeSwitch from '../../../components/PaymentModeSwitch';
 import TextField from '../../../components/TextField';
+import FormScrollView from '../../../components/FormScrollView';
 import { ErrorBanner } from '../../../components/StateViews';
 import { theme } from '../../../theme';
 import { formatNPR } from '../../../utils/format';
@@ -40,6 +42,8 @@ function SectionCard({ icon, title, children }) {
 }
 
 export default function AddServiceScreen() {
+  const insets = useContext(SafeAreaInsetsContext);
+  const bottomInset = insets?.bottom ?? 0;
   const { id } = useLocalSearchParams();
   const vehicleId = typeof id === 'string' ? id : '';
 
@@ -104,7 +108,7 @@ export default function AddServiceScreen() {
   return (
     <View style={styles.wrapper}>
       <DetailHeader title="Add service" />
-      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+      <FormScrollView contentContainerStyle={[styles.container, { paddingBottom: bottomInset + theme.spacing.xl }]}>
         <ErrorBanner message={error} />
 
         <SectionCard icon="calendar" title="Visit">
@@ -203,7 +207,7 @@ export default function AddServiceScreen() {
         </View>
 
         <AppButton title="Save service" onPress={onSubmit} loading={saving} />
-      </ScrollView>
+      </FormScrollView>
     </View>
   );
 }

@@ -1,4 +1,4 @@
-import { planBadge } from '../utils.js';
+import { fmtDateTime, planBadge } from '../utils.js';
 
 export function Badge({ garage }) {
   const b = planBadge(garage);
@@ -27,6 +27,28 @@ export function Spinner({ label = 'Loading…' }) {
 
 export function Empty({ text = 'Nothing here yet.' }) {
   return <p className="muted pad">{text}</p>;
+}
+
+// Compact phone-presence line: green dot + "Online now" while the app
+// is foregrounded on the owner's phone, otherwise last-seen date/time.
+export function Presence({ owner }) {
+  if (!owner || (!owner.lastSeenAt && !owner.lastLoginAt)) {
+    return <span className="muted">— never seen</span>;
+  }
+  if (owner.isOnline) {
+    return (
+      <span>
+        <span className="presence-dot online" aria-hidden="true" />
+        <strong style={{ color: 'var(--green)' }}>Online now</strong>
+      </span>
+    );
+  }
+  return (
+    <span className="muted">
+      <span className="presence-dot" aria-hidden="true" />
+      Last seen {fmtDateTime(owner.lastSeenAt)}
+    </span>
+  );
 }
 
 export function DaysLeft({ garage }) {
