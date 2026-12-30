@@ -85,6 +85,68 @@ async function statsForGarage(garageId) {
   };
 }
 
+// Bulk version of statsForGarage: one grouped aggregation per
+// collection for ALL garages (5 queries total instead of 5 per garage).
+// The per-garage version made /admin/garages and /admin/overview take
+// seconds as garages accumulated (pool-queued N+1 queries).
+async function statsForAllGarages() {
+  const empty = () => ({
+    counts: { customers: 0, vehicles: 0, services: 0, sales: 0, expenses: 0 },
+    serviceIncome: 0,
+    salesIncome: 0,
+    expensesTotal: 0,
+    duesOutstanding: 0,
+  });
+  const moneyGroup = {
+    _id: '$garage',
+    count: { $sum: 1 },
+    total: { $sum: { $ifNull: ['$totalCost', 0] } },
+    dues: {
+      $sum: {
+        $max: [
+          { $subtract: [{ $ifNull: ['$totalCost', 0] }, { $ifNull: ['$amountPaid', 0] }] },
+          0,
+        ],
+      },
+    },
+  };
+  const [cust, veh, svc, sales, exp] = await Promise.all([
+    Customer.aggregate([{ $group: { _id: '$garage', count: { $sum: 1 } } }]),
+    Vehicle.aggregate([{ $group: { _id: '$garage', count: { $sum: 1 } } }]),
+    ServiceRecord.aggregate([{ $group: moneyGroup }]),
+    Sale.aggregate([{ $group: moneyGroup }]),
+    Expense.aggregate([
+      { $group: { _id: '$garage', count: { $sum: 1 }, total: { $sum: { $ifNull: ['$amount', 0] } } } },
+    ]),
+  ]);
+  const byGarage = new Map();
+  const ensure = (id) => {
+    const key = String(id);
+    if (!byGarage.has(key)) byGarage.set(key, empty());
+    return byGarage.get(key);
+  };
+  for (const r of cust) ensure(r._id).counts.customers = r.count;
+  for (const r of veh) ensure(r._id).counts.vehicles = r.count;
+  for (const r of svc) {
+    const s = ensure(r._id);
+    s.counts.services = r.count;
+    s.serviceIncome = round2(r.total || 0);
+    s.duesOutstanding = round2(s.duesOutstanding + round2(r.dues || 0));
+  }
+  for (const r of sales) {
+    const s = ensure(r._id);
+    s.counts.sales = r.count;
+    s.salesIncome = round2(r.total || 0);
+    s.duesOutstanding = round2(s.duesOutstanding + round2(r.dues || 0));
+  }
+  for (const r of exp) {
+    const s = ensure(r._id);
+    s.counts.expenses = r.count;
+    s.expensesTotal = round2(r.total || 0);
+  }
+  return byGarage;
+}
+
 async function listGarages({ q = '', status = 'all' } = {}) {
   const docs = await Garage.find({}).sort({ createdAt: -1 }).lean();
   const owners = docs.length
@@ -92,15 +154,18 @@ async function listGarages({ q = '', status = 'all' } = {}) {
     : [];
   const ownerByGarage = new Map(owners.map((u) => [String(u.garageId), u]));
   const ownerByClerk = new Map(owners.map((u) => [u.clerkId, u]));
+  const statsByGarage = docs.length ? await statsForAllGarages() : new Map();
+  const emptyStats = {
+    counts: { customers: 0, vehicles: 0, services: 0, sales: 0, expenses: 0 },
+    serviceIncome: 0, salesIncome: 0, expensesTotal: 0, duesOutstanding: 0,
+  };
 
-  let rows = await Promise.all(
-    docs.map(async (g) => {
-      const owner =
-        ownerByGarage.get(String(g._id)) ||
-        (g.ownerClerkId ? ownerByClerk.get(g.ownerClerkId) : null);
-      return { ...garageView(g, owner), stats: await statsForGarage(g._id) };
-    })
-  );
+  let rows = docs.map((g) => {
+    const owner =
+      ownerByGarage.get(String(g._id)) ||
+      (g.ownerClerkId ? ownerByClerk.get(g.ownerClerkId) : null);
+    return { ...garageView(g, owner), stats: statsByGarage.get(String(g._id)) || emptyStats };
+  });
 
   const needle = String(q || '').trim().toLowerCase();
   if (needle) {
@@ -193,6 +258,11 @@ async function overview() {
     customers: 0, vehicles: 0, services: 0, sales: 0, expenses: 0,
     serviceIncome: 0, salesIncome: 0, expensesTotal: 0, duesOutstanding: 0,
   };
+  const statsByGarage = docs.length ? await statsForAllGarages() : new Map();
+  const emptyStats = {
+    counts: { customers: 0, vehicles: 0, services: 0, sales: 0, expenses: 0 },
+    serviceIncome: 0, salesIncome: 0, expensesTotal: 0, duesOutstanding: 0,
+  };
   const views = [];
   for (const g of docs) {
     const owner = ownerByGarage.get(String(g._id)) || (g.ownerClerkId ? ownerByClerk.get(g.ownerClerkId) : null);
@@ -202,7 +272,7 @@ async function overview() {
     else if (view.plan === 'trial') trial += 1;
     else if (view.plan === 'active') active += 1;
     else expired += 1;
-    const s = await statsForGarage(g._id);
+    const s = statsByGarage.get(String(g._id)) || emptyStats;
     totals.customers += s.counts.customers;
     totals.vehicles += s.counts.vehicles;
     totals.services += s.counts.services;
@@ -257,10 +327,18 @@ async function renewalsDue(withinDays = 14) {
 async function dailyTrend({ days = 14, garageId } = {}) {
   const n = Math.min(Math.max(Number(days) || 14, 1), 90);
   const filter = garageId ? { garage: garageId } : {};
-  const out = [];
+  const now = Date.now();
+  const windows = [];
   for (let i = n - 1; i >= 0; i -= 1) {
-    const start = new Date(Date.now() - (i + 1) * 86400000);
-    const end = new Date(Date.now() - i * 86400000);
+    windows.push({
+      start: new Date(now - (i + 1) * 86400000),
+      end: new Date(now - i * 86400000),
+    });
+  }
+  // All day-windows in parallel (was a serial loop of 3 aggregates per
+  // day — the chart request took seconds even on a warm backend).
+  const out = await Promise.all(
+    windows.map(async ({ start, end }) => {
     const [services, sales, expenses] = await Promise.all([
       ServiceRecord.aggregate([
         { $match: { ...filter, serviceDate: { $gte: start, $lt: end } } },
@@ -278,7 +356,7 @@ async function dailyTrend({ days = 14, garageId } = {}) {
     const svc = services[0] || { total: 0, count: 0 };
     const sal = sales[0] || { total: 0, count: 0 };
     const exp = expenses[0] || { total: 0, count: 0 };
-    out.push({
+    return {
       date: start.toISOString().slice(0, 10),
       income: round2(svc.total + sal.total),
       serviceIncome: round2(svc.total),
@@ -287,8 +365,9 @@ async function dailyTrend({ days = 14, garageId } = {}) {
       services: svc.count,
       sales: sal.count,
       expenseCount: exp.count,
-    });
-  }
+    };
+    })
+  );
   return out;
 }
 

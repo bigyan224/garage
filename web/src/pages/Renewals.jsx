@@ -1,29 +1,32 @@
 import { useEffect, useState } from 'react';
 import api from '../api.js';
+import { invalidateCache } from '../cache.js';
+import { useCached } from '../useCached.js';
 import { fmtDate } from '../utils.js';
 import { Badge, DaysLeft, Empty, ErrorBar, Spinner } from '../components/ui.jsx';
 
-export default function Renewals({ onOpenGarage }) {
-  const [rows, setRows] = useState([]);
+export default function Renewals({ onOpenGarage, active }) {
   const [within, setWithin] = useState(14);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState('');
 
-  async function load(days = within) {
-    setLoading(true);
-    setError('');
+  const { data, loading, error: loadError, refresh } = useCached(
+    `renewals:${within}`,
+    async () => (await api.renewals(within)).garages || []
+  );
+  const rows = data || [];
+
+  useEffect(() => {
+    if (active) refresh().catch(() => {});
+  }, [active, refresh]);
+
+  async function load() {
     try {
-      const d = await api.renewals(days);
-      setRows(d.garages || []);
+      await refresh(true);
     } catch (e) {
       setError(e.message);
-    } finally {
-      setLoading(false);
     }
   }
-
-  useEffect(() => { load(within); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [within]);
 
   async function extend(g) {
     if (!window.confirm(`Extend ${g.name} by 30 days?`)) return;
@@ -31,6 +34,10 @@ export default function Renewals({ onOpenGarage }) {
     setError('');
     try {
       await api.updatePlan(g._id, 'extend', { days: 30 });
+      invalidateCache('renewals:');
+      invalidateCache('garages:');
+      invalidateCache('overview');
+      invalidateCache(`garage:${g._id}`);
       await load();
     } catch (e) {
       setError(e.message);
@@ -43,7 +50,7 @@ export default function Renewals({ onOpenGarage }) {
     <div>
       <h1 className="page-title">Renewals due</h1>
       <p className="page-sub">Garages suspended, already expired, or ending within the window below — ring them before they lock.</p>
-      <ErrorBar message={error} />
+      <ErrorBar message={error || loadError} />
       <div className="card">
         <div className="toolbar">
           <span className="muted">Ending within</span>

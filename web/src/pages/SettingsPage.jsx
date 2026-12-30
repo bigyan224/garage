@@ -1,15 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import api from '../api.js';
+import { useCached } from '../useCached.js';
 import { ErrorBar, Spinner } from '../components/ui.jsx';
 
-export default function SettingsPage({ adminEmail, onLogout }) {
-  const [me, setMe] = useState(null);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
+export default function SettingsPage({ adminEmail, onLogout, active }) {
+  const { data: me, loading, error, refresh } = useCached('admin-me', () => api.me());
 
   useEffect(() => {
-    api.me().then(setMe).catch((e) => setError(e.message)).finally(() => setLoading(false));
-  }, []);
+    if (active) refresh().catch(() => {});
+  }, [active, refresh]);
 
   if (loading) return <Spinner label="Loading settings…" />;
 

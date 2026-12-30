@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import api, { setToken, setUnauthorizedHandler } from './api.js';
+import { clearCache } from './cache.js';
 import Overview from './pages/Overview.jsx';
 import Garages from './pages/Garages.jsx';
 import GarageDetail from './pages/GarageDetail.jsx';
@@ -69,6 +70,7 @@ export default function App() {
   useEffect(() => {
     setUnauthorizedHandler(() => {
       setToken('');
+      clearCache();
       setAuthed(false);
       setGarageId(null);
     });
@@ -86,6 +88,7 @@ export default function App() {
 
   function logout() {
     setToken('');
+    clearCache();
     localStorage.removeItem('gk_admin_email');
     setAuthed(false);
     setGarageId(null);
@@ -118,23 +121,32 @@ export default function App() {
         <button className="nav-item" onClick={logout}>🚪 Sign out</button>
       </aside>
       <main className="main">
-        {garageId ? (
+        {garageId && (
           <GarageDetail
             id={garageId}
             onBack={() => setGarageId(null)}
             onDeleted={() => { setGarageId(null); setPage('garages'); }}
           />
-        ) : page === 'overview' ? (
-          <Overview onOpenGarage={openGarage} />
-        ) : page === 'garages' ? (
-          <Garages onOpenGarage={openGarage} />
-        ) : page === 'renewals' ? (
-          <Renewals onOpenGarage={openGarage} />
-        ) : page === 'payments' ? (
-          <Payments onOpenGarage={openGarage} />
-        ) : (
-          <SettingsPage adminEmail={adminEmail} onLogout={logout} />
         )}
+        {/* Tab pages stay mounted (display:none) like the mobile app:
+            switching tabs never remounts or refetches by itself. Each
+            page revalidates on becoming active only if its cache entry
+            is older than the short stale window (see useCached). */}
+        <div style={page === 'overview' && !garageId ? undefined : { display: 'none' }} aria-hidden={page !== 'overview' || Boolean(garageId)}>
+          <Overview active={page === 'overview' && !garageId} onOpenGarage={openGarage} />
+        </div>
+        <div style={page === 'garages' && !garageId ? undefined : { display: 'none' }} aria-hidden={page !== 'garages' || Boolean(garageId)}>
+          <Garages active={page === 'garages' && !garageId} onOpenGarage={openGarage} />
+        </div>
+        <div style={page === 'renewals' && !garageId ? undefined : { display: 'none' }} aria-hidden={page !== 'renewals' || Boolean(garageId)}>
+          <Renewals active={page === 'renewals' && !garageId} onOpenGarage={openGarage} />
+        </div>
+        <div style={page === 'payments' && !garageId ? undefined : { display: 'none' }} aria-hidden={page !== 'payments' || Boolean(garageId)}>
+          <Payments active={page === 'payments' && !garageId} onOpenGarage={openGarage} />
+        </div>
+        <div style={page === 'settings' && !garageId ? undefined : { display: 'none' }} aria-hidden={page !== 'settings' || Boolean(garageId)}>
+          <SettingsPage active={page === 'settings' && !garageId} adminEmail={adminEmail} onLogout={logout} />
+        </div>
       </main>
     </div>
   );

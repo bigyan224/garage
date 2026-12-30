@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import api from '../api.js';
+import { invalidateCache } from '../cache.js';
+import { useCached } from '../useCached.js';
 import { downloadCsv, fmtDate, fmtMoney } from '../utils.js';
 import { Badge, DaysLeft, Empty, ErrorBar, Presence, Spinner } from '../components/ui.jsx';
 
@@ -15,33 +17,36 @@ const SORTS = {
   dues: (a, b) => (b.stats?.duesOutstanding || 0) - (a.stats?.duesOutstanding || 0),
 };
 
-export default function Garages({ onOpenGarage }) {
-  const [rows, setRows] = useState([]);
-  const [loading, setLoading] = useState(true);
+export default function Garages({ onOpenGarage, active }) {
   const [error, setError] = useState('');
   const [q, setQ] = useState('');
+  const [debouncedQ, setDebouncedQ] = useState('');
   const [status, setStatus] = useState('all');
   const [sort, setSort] = useState('newest');
   const [busyId, setBusyId] = useState('');
 
-  async function load() {
-    setLoading(true);
-    setError('');
-    try {
-      const data = await api.garages({ q, status });
-      setRows(data.garages || []);
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setLoading(false);
-    }
-  }
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQ(q.trim()), q ? 350 : 0);
+    return () => clearTimeout(t);
+  }, [q]);
+
+  const { data, loading, error: loadError, refresh } = useCached(
+    `garages:${status}:${debouncedQ}`,
+    async () => (await api.garages({ q: debouncedQ, status })).garages || []
+  );
+  const rows = data || [];
 
   useEffect(() => {
-    const t = setTimeout(load, q ? 350 : 0);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q, status]);
+    if (active) refresh().catch(() => {});
+  }, [active, refresh]);
+
+  async function load() {
+    try {
+      await refresh(true);
+    } catch (e) {
+      setError(e.message);
+    }
+  }
 
   const sorted = useMemo(() => [...rows].sort(SORTS[sort] || SORTS.newest), [rows, sort]);
 
@@ -52,6 +57,10 @@ export default function Garages({ onOpenGarage }) {
     setError('');
     try {
       await api.updatePlan(g._id, action, extra);
+      invalidateCache('garages:');
+      invalidateCache('overview');
+      invalidateCache('renewals:');
+      invalidateCache(`garage:${g._id}`);
       await load();
     } catch (e) {
       setError(e.message);
@@ -78,7 +87,7 @@ export default function Garages({ onOpenGarage }) {
     <div>
       <h1 className="page-title">Garages</h1>
       <p className="page-sub">Every garage account, its plan and data totals. Click a row to open full controls.</p>
-      <ErrorBar message={error} />
+      <ErrorBar message={error || loadError} />
       <div className="card">
         <div className="toolbar">
           <input type="search" placeholder="Search garage / owner / email…" value={q} onChange={(e) => setQ(e.target.value)} style={{ minWidth: 230 }} />

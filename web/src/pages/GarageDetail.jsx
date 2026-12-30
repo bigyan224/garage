@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import api from '../api.js';
+import { invalidateCache } from '../cache.js';
+import { useCached } from '../useCached.js';
 import { fmtDate, fmtDateTime, fmtMoney } from '../utils.js';
 import { Badge, DaysLeft, Empty, ErrorBar, Presence, Spinner, StatCard } from '../components/ui.jsx';
 
@@ -35,39 +37,38 @@ const RECORD_COLUMNS = {
 
 function RecordsTable({ garageId, type }) {
   const cfg = RECORD_COLUMNS[type];
-  const [items, setItems] = useState([]);
-  const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
-  const [pages, setPages] = useState(1);
   const [q, setQ] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [debouncedQ, setDebouncedQ] = useState('');
   const [error, setError] = useState('');
 
-  async function load(pg = page, query = q) {
-    setLoading(true);
-    setError('');
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedQ(q.trim());
+      setPage(1);
+    }, q ? 350 : 0);
+    return () => clearTimeout(t);
+  }, [q]);
+
+  const { data, loading, error: loadError, refresh } = useCached(
+    `records:${garageId}:${type}:${debouncedQ}:${page}`,
+    () => api.records(garageId, type, { q: debouncedQ, page, limit: 20 })
+  );
+  const items = data?.items || [];
+  const total = data?.total || 0;
+  const pages = data?.pages || 1;
+
+  async function load() {
     try {
-      const d = await api.records(garageId, type, { q: query, page: pg, limit: 20 });
-      setItems(d.items || []);
-      setTotal(d.total || 0);
-      setPages(d.pages || 1);
-      setPage(d.page || pg);
+      await refresh(true);
     } catch (e) {
       setError(e.message);
-    } finally {
-      setLoading(false);
     }
   }
 
-  useEffect(() => {
-    const t = setTimeout(() => load(1, q), q ? 350 : 0);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [garageId, type, q]);
-
   return (
     <div>
-      <ErrorBar message={error} />
+      <ErrorBar message={error || loadError} />
       <div className="toolbar">
         <input type="search" placeholder={cfg.searchPlaceholder} value={q} onChange={(e) => setQ(e.target.value)} style={{ minWidth: 220 }} />
         <span className="chip">{total} record(s)</span>
@@ -87,35 +88,32 @@ function RecordsTable({ garageId, type }) {
         </div>
       )}
       <div className="pager">
-        <button className="secondary small" disabled={page <= 1 || loading} onClick={() => load(page - 1)}>← Prev</button>
+        <button className="secondary small" disabled={page <= 1 || loading} onClick={() => setPage(page - 1)}>← Prev</button>
         <span>Page {page} of {pages}</span>
-        <button className="secondary small" disabled={page >= pages || loading} onClick={() => load(page + 1)}>Next →</button>
+        <button className="secondary small" disabled={page >= pages || loading} onClick={() => setPage(page + 1)}>Next →</button>
       </div>
     </div>
   );
 }
 
 function PaymentsTab({ garageId, garageName, onPlanChanged }) {
-  const [payments, setPayments] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [form, setForm] = useState({ amount: '', days: 30, method: 'Cash', note: '', extendPlan: true });
   const [saving, setSaving] = useState(false);
 
+  const { data, loading, error: loadError, refresh } = useCached(
+    `payments:${garageId}`,
+    async () => (await api.payments({ garageId, limit: 100 })).payments || []
+  );
+  const payments = data || [];
+
   async function load() {
-    setLoading(true);
-    setError('');
     try {
-      const d = await api.payments({ garageId, limit: 100 });
-      setPayments(d.payments || []);
+      await refresh(true);
     } catch (e) {
       setError(e.message);
-    } finally {
-      setLoading(false);
     }
   }
-
-  useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [garageId]);
 
   async function submit(e) {
     e.preventDefault();
@@ -131,6 +129,12 @@ function PaymentsTab({ garageId, garageName, onPlanChanged }) {
         extendPlan: form.extendPlan,
       });
       setForm({ amount: '', days: 30, method: 'Cash', note: '', extendPlan: true });
+      invalidateCache(`payments:${garageId}`);
+      invalidateCache('payments-page');
+      invalidateCache('garages:');
+      invalidateCache('overview');
+      invalidateCache('renewals:');
+      invalidateCache(`garage:${garageId}`);
       await load();
       onPlanChanged?.();
     } catch (err) {
@@ -144,6 +148,8 @@ function PaymentsTab({ garageId, garageName, onPlanChanged }) {
     if (!window.confirm(`Delete this ${fmtMoney(p.amount)} payment record? (This does not undo plan days already added.)`)) return;
     try {
       await api.deletePayment(p._id);
+      invalidateCache(`payments:${garageId}`);
+      invalidateCache('payments-page');
       await load();
     } catch (e) {
       setError(e.message);
@@ -152,7 +158,7 @@ function PaymentsTab({ garageId, garageName, onPlanChanged }) {
 
   return (
     <div>
-      <ErrorBar message={error} />
+      <ErrorBar message={error || loadError} />
       <form onSubmit={submit} className="card" style={{ marginBottom: 12 }}>
         <h3>Record a payment for {garageName}</h3>
         <div className="form-grid">
@@ -198,7 +204,6 @@ function PaymentsTab({ garageId, garageName, onPlanChanged }) {
 }
 
 export default function GarageDetail({ id, onBack, onDeleted }) {
-  const [detail, setDetail] = useState(null);
   const [error, setError] = useState('');
   const [ok, setOk] = useState('');
   const [busy, setBusy] = useState(false);
@@ -206,20 +211,34 @@ export default function GarageDetail({ id, onBack, onDeleted }) {
   const [customDays, setCustomDays] = useState(30);
   const [endDate, setEndDate] = useState('');
   const [info, setInfo] = useState({ name: '', phone: '', address: '' });
+  const [infoDirty, setInfoDirty] = useState(false);
   const [confirmName, setConfirmName] = useState('');
 
+  const { data: detail, loading, error: loadError, refresh } = useCached(
+    `garage:${id}`,
+    () => api.garage(id)
+  );
+
+  // Sync the info form from fresh data, but never clobber typing that
+  // is in progress (background revalidation must not reset the form).
+  useEffect(() => {
+    if (detail?.garage && !infoDirty) {
+      setInfo({
+        name: detail.garage.name || '',
+        phone: detail.garage.phone || '',
+        address: detail.garage.address || '',
+      });
+    }
+  }, [detail, infoDirty]);
+
   async function load() {
-    setError('');
+    setInfoDirty(false);
     try {
-      const d = await api.garage(id);
-      setDetail(d);
-      setInfo({ name: d.garage.name || '', phone: d.garage.phone || '', address: d.garage.address || '' });
+      await refresh(true);
     } catch (e) {
       setError(e.message);
     }
   }
-
-  useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [id]);
 
   async function runPlan(action, extra = {}, confirmLabel) {
     if (confirmLabel && !window.confirm(confirmLabel)) return;
@@ -229,6 +248,10 @@ export default function GarageDetail({ id, onBack, onDeleted }) {
     try {
       await api.updatePlan(id, action, extra);
       setOk('Plan updated.');
+      invalidateCache('garages:');
+      invalidateCache('overview');
+      invalidateCache('renewals:');
+      invalidateCache(`garage:${id}`);
       await load();
     } catch (e) {
       setError(e.message);
@@ -245,6 +268,9 @@ export default function GarageDetail({ id, onBack, onDeleted }) {
     try {
       await api.updateGarage(id, info);
       setOk('Garage info saved.');
+      invalidateCache(`garage:${id}`);
+      invalidateCache('garages:');
+      invalidateCache('overview');
       await load();
     } catch (err) {
       setError(err.message);
@@ -258,6 +284,13 @@ export default function GarageDetail({ id, onBack, onDeleted }) {
     setError('');
     try {
       await api.deleteGarage(id);
+      invalidateCache('garages:');
+      invalidateCache('overview');
+      invalidateCache('renewals:');
+      invalidateCache('payments-page');
+      invalidateCache('payments:');
+      invalidateCache(`records:${id}:`);
+      invalidateCache(`garage:${id}`);
       onDeleted?.();
     } catch (e) {
       setError(e.message);
@@ -269,8 +302,8 @@ export default function GarageDetail({ id, onBack, onDeleted }) {
     return (
       <div>
         <button className="secondary" onClick={onBack}>← Back to garages</button>
-        <ErrorBar message={error} />
-        {!error && <Spinner label="Loading garage…" />}
+        <ErrorBar message={error || loadError} />
+        {!error && !loadError && <Spinner label="Loading garage…" />}
       </div>
     );
   }
@@ -301,7 +334,7 @@ export default function GarageDetail({ id, onBack, onDeleted }) {
         <Badge garage={g} /> <DaysLeft garage={g} /> · Owner: {g.owner?.name || '—'} ({g.owner?.email || g.ownerClerkId || '—'})
         {' '}· Created {fmtDate(g.createdAt)} · Plan ends {fmtDate(g.planEndsAt)}
       </p>
-      <ErrorBar message={error} />
+      <ErrorBar message={error || loadError} />
       {ok && <div className="ok-bar">{ok}</div>}
 
       <div className="stats-grid">
@@ -346,9 +379,9 @@ export default function GarageDetail({ id, onBack, onDeleted }) {
         <h3>Garage info</h3>
         <form onSubmit={saveInfo}>
           <div className="form-grid">
-            <label className="field">Garage name<input value={info.name} onChange={(e) => setInfo({ ...info, name: e.target.value })} required /></label>
-            <label className="field">Phone<input value={info.phone} onChange={(e) => setInfo({ ...info, phone: e.target.value })} /></label>
-            <label className="field">Address<input value={info.address} onChange={(e) => setInfo({ ...info, address: e.target.value })} /></label>
+            <label className="field">Garage name<input value={info.name} onChange={(e) => { setInfoDirty(true); setInfo({ ...info, name: e.target.value }); }} required /></label>
+            <label className="field">Phone<input value={info.phone} onChange={(e) => { setInfoDirty(true); setInfo({ ...info, phone: e.target.value }); }} /></label>
+            <label className="field">Address<input value={info.address} onChange={(e) => { setInfoDirty(true); setInfo({ ...info, address: e.target.value }); }} /></label>
           </div>
           <div className="row" style={{ marginTop: 10 }}>
             <span className="spacer" />

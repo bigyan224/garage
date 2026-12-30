@@ -1,29 +1,21 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import api from '../api.js';
+import { useCached } from '../useCached.js';
 import { fmtDate, fmtMoney, fmtNum } from '../utils.js';
 import { Badge, DaysLeft, Empty, ErrorBar, Spinner, StatCard } from '../components/ui.jsx';
 
-export default function Overview({ onOpenGarage }) {
-  const [data, setData] = useState(null);
-  const [trend, setTrend] = useState([]);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
+export default function Overview({ onOpenGarage, active }) {
+  const { data: cached, loading, error, refresh } = useCached('overview', async () => {
+    const [ov, tr] = await Promise.all([api.overview(), api.daily(14)]);
+    return { ov, trend: tr.trend || [] };
+  });
 
-  async function load() {
-    setLoading(true);
-    setError('');
-    try {
-      const [ov, tr] = await Promise.all([api.overview(), api.daily(14)]);
-      setData(ov);
-      setTrend(tr.trend || []);
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setLoading(false);
-    }
-  }
+  useEffect(() => {
+    if (active) refresh().catch(() => {});
+  }, [active, refresh]);
 
-  useEffect(() => { load(); }, []);
+  const data = cached?.ov || null;
+  const trend = cached?.trend || [];
 
   const maxBar = useMemo(
     () => Math.max(1, ...trend.map((d) => Math.max(d.income, d.expenses))),

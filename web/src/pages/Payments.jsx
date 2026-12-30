@@ -1,35 +1,45 @@
 import { useEffect, useMemo, useState } from 'react';
 import api from '../api.js';
+import { fetchCached, invalidateCache } from '../cache.js';
+import { useCached } from '../useCached.js';
 import { fmtDate, fmtMoney } from '../utils.js';
 import { Empty, ErrorBar, Spinner } from '../components/ui.jsx';
 
 const METHODS = ['Cash', 'eSewa', 'Khalti', 'Bank transfer', 'FonePay', 'Other'];
 
-export default function Payments({ onOpenGarage }) {
-  const [payments, setPayments] = useState([]);
-  const [garages, setGarages] = useState([]);
-  const [loading, setLoading] = useState(true);
+export default function Payments({ onOpenGarage, active }) {
   const [error, setError] = useState('');
   const [ok, setOk] = useState('');
   const [form, setForm] = useState({ garageId: '', amount: '', days: 30, method: 'Cash', note: '', extendPlan: true });
   const [saving, setSaving] = useState(false);
 
+  const { data, loading, error: loadError, refresh } = useCached('payments-page', async () => {
+    const [p, garages] = await Promise.all([
+      api.payments({ limit: 200 }),
+      fetchCached('garages:all:', async () => (await api.garages({})).garages || []),
+    ]);
+    return { payments: p.payments || [], garages };
+  });
+  const payments = data?.payments || [];
+  const garages = data?.garages || [];
+
+  useEffect(() => {
+    if (active) refresh().catch(() => {});
+  }, [active, refresh]);
+
+  useEffect(() => {
+    if (garages.length) {
+      setForm((f) => (f.garageId ? f : { ...f, garageId: garages[0]._id }));
+    }
+  }, [garages]);
+
   async function load() {
-    setLoading(true);
-    setError('');
     try {
-      const [p, g] = await Promise.all([api.payments({ limit: 200 }), api.garages({})]);
-      setPayments(p.payments || []);
-      setGarages(g.garages || []);
-      setForm((f) => ({ ...f, garageId: f.garageId || g.garages?.[0]?._id || '' }));
+      await refresh(true);
     } catch (e) {
       setError(e.message);
-    } finally {
-      setLoading(false);
     }
   }
-
-  useEffect(() => { load(); }, []);
 
   const totalCollected = useMemo(() => payments.reduce((s, p) => s + Number(p.amount || 0), 0), [payments]);
 
@@ -49,6 +59,12 @@ export default function Payments({ onOpenGarage }) {
       });
       setOk('Payment recorded' + (form.extendPlan ? ` and plan extended by ${form.days} days.` : '.'));
       setForm((f) => ({ ...f, amount: '', note: '' }));
+      invalidateCache('payments-page');
+      invalidateCache('payments:');
+      invalidateCache('garages:');
+      invalidateCache('overview');
+      invalidateCache('renewals:');
+      invalidateCache(`garage:${form.garageId}`);
       await load();
     } catch (err) {
       setError(err.message);
@@ -62,6 +78,11 @@ export default function Payments({ onOpenGarage }) {
     setError('');
     try {
       await api.deletePayment(p._id);
+      invalidateCache('payments-page');
+      invalidateCache('payments:');
+      invalidateCache('garages:');
+      invalidateCache('overview');
+      if (p.garage?._id) invalidateCache(`garage:${p.garage._id}`);
       await load();
     } catch (e) {
       setError(e.message);
@@ -72,7 +93,7 @@ export default function Payments({ onOpenGarage }) {
     <div>
       <h1 className="page-title">Payments</h1>
       <p className="page-sub">Plan payment ledger. Recording a payment can extend the garage in the same step.</p>
-      <ErrorBar message={error} />
+      <ErrorBar message={error || loadError} />
       {ok && <div className="ok-bar">{ok}</div>}
 
       <form className="card" onSubmit={submit}>
